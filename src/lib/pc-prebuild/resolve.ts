@@ -10,6 +10,7 @@ import {
   type StockDisplayMode,
 } from "@/lib/api/stock-display"
 import type { PcBuilderStepConfig } from "@/lib/pc-builder/config"
+import type { PrebuildCategoryId } from "@/lib/pc-prebuild/category"
 import { collectPresetProductIds, type PcPrebuildPreset } from "@/lib/pc-prebuild/config"
 import { isPrebuildDiscountActive, type PrebuildDiscount } from "@/lib/pc-prebuild/discount"
 import {
@@ -114,6 +115,8 @@ export type ResolvedPrebuildPreset = {
   id: string
   name: string
   summary: string
+  /** `null` = paket lama yang belum diberi kategori oleh staff. */
+  category: PrebuildCategoryId | null
   /** Foto rakitan jadi. Yang pertama = foto utama. */
   images: string[]
   slots: ResolvedPrebuildSlot[]
@@ -343,6 +346,7 @@ export async function resolvePrebuildPresets(
       id: preset.id,
       name: preset.name,
       summary: preset.summary,
+      category: preset.category ?? null,
       images: preset.images,
       slots,
       items: semuaItem,

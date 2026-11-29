@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowLeft, Check, Loader2, Save, TriangleAlert } from "lucide-react"
+import { ArrowLeft, Briefcase, Check, Gamepad2, Loader2, Save, TriangleAlert } from "lucide-react"
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import {
@@ -11,6 +11,7 @@ import {
   type AttributeRequirementGroup,
 } from "@/lib/pc-builder/compatibility"
 import type { PcBuilderStepConfig } from "@/lib/pc-builder/config"
+import { PREBUILD_CATEGORIES, type PrebuildCategoryId } from "@/lib/pc-prebuild/category"
 import type { PcPrebuildItem, PcPrebuildPreset } from "@/lib/pc-prebuild/config"
 import {
   applicablePrebuildDiscount,
@@ -68,6 +69,9 @@ export function PresetEditor({ initialPreset, isNew, steps, games, initialCatalo
 
   const [name, setName] = useState(initialPreset.name)
   const [summary, setSummary] = useState(initialPreset.summary)
+  const [category, setCategory] = useState<PrebuildCategoryId | null>(
+    initialPreset.category ?? null
+  )
   const [images, setImages] = useState<string[]>(initialPreset.images)
   const [slots, setSlots] = useState(initialPreset.slots)
   const [performance, setPerformance] = useState<PrebuildPerformance | null>(
@@ -176,6 +180,14 @@ export function PresetEditor({ initialPreset, isNew, steps, games, initialCatalo
   }, [steps, slots, katalog])
 
   async function simpan() {
+    // Diperiksa di sini supaya staff langsung tahu, tanpa menunggu server —
+    // server tetap memeriksanya lagi (`savePcPrebuildPreset`).
+    if (!category) {
+      setError("Pilih kategori paket (PC Gaming atau PC Office) dulu.")
+      document.getElementById("identitas")?.scrollIntoView({ behavior: "smooth" })
+      return
+    }
+
     setMenyimpan(true)
     setError(null)
     try {
@@ -183,6 +195,7 @@ export function PresetEditor({ initialPreset, isNew, steps, games, initialCatalo
         id: initialPreset.id,
         name: name.trim() || "Paket tanpa nama",
         summary: summary.trim(),
+        category,
         images,
         order: initialPreset.order,
         slots,
@@ -285,6 +298,15 @@ export function PresetEditor({ initialPreset, isNew, steps, games, initialCatalo
                     className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none transition-colors focus:border-brand-green"
                   />
                 </label>
+
+                <PemilihKategori
+                  value={category}
+                  onChange={(id) => {
+                    setCategory(id)
+                    setTersimpan(false)
+                    setError(null)
+                  }}
+                />
 
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-semibold">
@@ -513,6 +535,73 @@ function JumpRail() {
         </Tooltip>
       ))}
     </nav>
+  )
+}
+
+const IKON_KATEGORI: Record<PrebuildCategoryId, typeof Gamepad2> = {
+  gaming: Gamepad2,
+  office: Briefcase,
+}
+
+/**
+ * Pilihan kategori paket — menentukan bagian tempat paket tampil di
+ * `/pc-prebuild`. Wajib; paket lama yang belum punya kategori menampilkan
+ * peringatan sampai staff memilih (lihat `lib/pc-prebuild/category.ts`).
+ */
+function PemilihKategori({
+  value,
+  onChange,
+}: {
+  value: PrebuildCategoryId | null
+  onChange: (id: PrebuildCategoryId) => void
+}) {
+  return (
+    <div role="radiogroup" aria-labelledby="kategori-paket-label" aria-required="true">
+      <span id="kategori-paket-label" className="mb-1.5 block text-xs font-semibold">
+        Kategori paket <span className="text-sale-red">*</span>
+      </span>
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        {PREBUILD_CATEGORIES.map((kategori) => {
+          const Ikon = IKON_KATEGORI[kategori.id]
+          const dipilih = value === kategori.id
+          return (
+            <button
+              key={kategori.id}
+              type="button"
+              role="radio"
+              aria-checked={dipilih}
+              onClick={() => onChange(kategori.id)}
+              className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/40 ${
+                dipilih
+                  ? "border-brand-green bg-brand-green/5"
+                  : "hover:border-brand-green/50"
+              }`}
+            >
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                  dipilih ? "bg-brand-green text-primary-foreground" : "bg-muted text-muted-foreground"
+                }`}
+              >
+                <Ikon className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">{kategori.label}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {kategori.description}
+                </span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {!value && (
+        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-warning">
+          <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
+          Belum dipilih. Paket tanpa kategori tampil di bagian &quot;Lainnya&quot; di halaman
+          pelanggan.
+        </p>
+      )}
+    </div>
   )
 }
 

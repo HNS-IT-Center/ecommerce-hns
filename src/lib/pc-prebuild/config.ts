@@ -57,6 +57,7 @@ import {
   MAX_PREBUILD_IMAGES,
   MAX_QUANTITY_PER_ITEM,
 } from "./limits"
+import { parsePrebuildCategory, type PrebuildCategoryId } from "./category"
 import { parsePrebuildDiscount, type PrebuildDiscount } from "./discount"
 import { parsePrebuildPerformance, type PrebuildPerformance } from "./performance"
 
@@ -157,6 +158,14 @@ export type PcPrebuildPreset = {
    */
   images: string[]
   order: number
+  /**
+   * PC Gaming atau PC Office — menentukan di bagian mana paket tampil di
+   * `/pc-prebuild`. Dipilih staff, tidak pernah ditebak (lihat `category.ts`).
+   *
+   * Opsional di DATA supaya paket lama tetap terbaca; wajib saat DISIMPAN dari
+   * panel admin. Paket tanpa kategori tampil di bagian "Lainnya".
+   */
+  category?: PrebuildCategoryId
   slots: PcPrebuildSlot[]
   /**
    * Hasil analisis performa dari Groq — DRAF sampai staff menayangkannya.
@@ -399,6 +408,7 @@ function toPreset(value: unknown, index: number): PcPrebuildPreset | null {
   // adalah tempelan di atas paket, jadi paketnya harus tetap utuh tanpanya.
   const performance = parsePrebuildPerformance(preset.performance)
   const discount = parsePrebuildDiscount(preset.discount)
+  const category = parsePrebuildCategory(preset.category)
 
   // Dipotong, bukan ditolak — sama seperti batas lain di paket ini. Teks yang
   // kepanjangan tetap tersimpan sampai batasnya; yang ditolak diam-diam justru
@@ -414,6 +424,7 @@ function toPreset(value: unknown, index: number): PcPrebuildPreset | null {
     summary: typeof preset.summary === "string" ? preset.summary : "",
     images,
     order: angkaSah(preset.order) ? preset.order : index,
+    ...(category ? { category } : {}),
     slots,
     ...(performanceDescription ? { performanceDescription } : {}),
     ...(performance ? { performance } : {}),

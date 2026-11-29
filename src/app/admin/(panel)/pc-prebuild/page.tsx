@@ -38,6 +38,7 @@ export default async function PcPrebuildAdminPage() {
     id: preset.id,
     name: preset.name,
     summary: preset.summary,
+    category: preset.category,
     cover: preset.images[0] ?? null,
     imageCount: preset.images.length,
     itemCount: preset.items.length,

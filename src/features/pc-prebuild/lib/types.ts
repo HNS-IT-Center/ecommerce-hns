@@ -1,3 +1,4 @@
+import type { PrebuildCategoryId } from "@/lib/pc-prebuild/category"
 import type { PrebuildComponentRole } from "@/lib/pc-prebuild/component-roles"
 import type { PrebuildPerformance } from "@/lib/pc-prebuild/performance"
 
@@ -66,6 +67,8 @@ export type PrebuildView = {
   id: string
   name: string
   summary: string
+  /** Bagian tempat paket tampil di `/pc-prebuild`. `null` = belum dikategorikan → "Lainnya". */
+  category: PrebuildCategoryId | null
   images: string[]
   cover: string | null
   /**

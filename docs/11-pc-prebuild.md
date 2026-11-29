@@ -61,6 +61,7 @@ keranjang → /checkout → WhatsApp CS   (paket sebagai satu blok bernama)
     summary: string,
     images: string[],            // URL R2; yang pertama = foto utama
     order: number,
+    category?: "gaming" | "office", // bagian di /pc-prebuild — lihat §18
     slots: [{
       stepId: string,            // menunjuk step di PC_BUILDER_CONFIG
       items: [{                  // terpasang BERSAMAAN — dua NVMe = dua items
@@ -1417,3 +1418,51 @@ Potongan di quotation dinilai server dengan rumus yang sama (`discount.ts`), dan
 mengikuti konfigurasi paket hari ini saat sales menekan "Gunakan Harga Terbaru".
 Quotation paket tidak bisa direvisi komponennya di `/build-pc` — rinciannya di
 docs/17 §18.
+
+---
+
+## 18. Kategori paket: PC Gaming & PC Office (29 November 2026)
+
+Setiap paket punya `category` (`"gaming"` | `"office"`), dan `/pc-prebuild`
+menampilkannya sebagai **bagian bertumpuk**: chip lompat di atas, lalu kepala
+bagian "PC Gaming" berikut kartunya, lalu "PC Office". Daftar kategorinya ada
+di `lib/pc-prebuild/category.ts`, berkas tanpa impor supaya Client Component
+boleh memakainya (§7).
+
+**Kenapa bagian bertumpuk, bukan tab.** User memilihnya dari mockup dua opsi:
+semua paket terlihat tanpa klik. **Baris kartu yang digeser ke samping per
+bagian sengaja tidak dipakai**, karena kartunya sendiri sudah digeser kiri-kanan
+untuk sisi performa (§11), dan dua geser horizontal yang bertumpuk di ponsel
+membuat salah satunya tidak bisa dipakai. Chip lompat cukup tautan `#pc-gaming`
+/ `#pc-office` biasa; deck tetap Server Component. Bagian ber-`scroll-mt-20`
+supaya kepalanya tidak tertutup header toko yang `fixed`.
+
+**Dipilih staff, tidak pernah ditebak.** Kategori tidak diturunkan dari nama
+paket ("Office" di nama) ataupun dari `resolutionTier: "office"` hasil AI. Nama
+bisa diganti, dan analisis bisa belum ada atau belum tayang. Kalau kategori
+menumpang keduanya, paket berpindah bagian tanpa ada yang mengubah kategorinya.
+
+**Wajib saat disimpan, opsional di data.**
+
+| Tempat | Perilaku tanpa kategori |
+|---|---|
+| `parsePrebuildConfig` | Dibiarkan kosong; paketnya tetap sah. Id asing dibuang. |
+| `savePcPrebuildPreset` | **Ditolak** dengan pesan "Pilih kategori paket…". Editor juga memeriksanya lebih dulu. |
+| Editor `/admin/pc-prebuild/<id>` | Peringatan kuning di bawah pemilih. |
+| Deck `/admin/pc-prebuild` | Chip "Belum dikategorikan". |
+| `/pc-prebuild` | Masuk bagian **"Lainnya"**, paling bawah. |
+
+Pemeriksaannya sengaja di action, bukan di parser: parser juga membaca paket
+lama, dan menolaknya di sana akan menghilangkan paket dari halaman pelanggan.
+
+**Kalau semua paket belum berkategori**, deck tampil persis seperti sebelum
+fitur ini ada: satu grid, tanpa kepala bagian. Kepala "Lainnya" sendirian tidak
+memisahkan apa pun. Chip lompat hanya muncul kalau ada dua bagian atau lebih.
+
+Kategori bukan harga, jadi di luar wilayah CLAUDE.md §2.7. Ia tidak ikut ke
+keranjang, PDF, atau quotation.
+
+**Menambah kategori ketiga** (mis. Workstation): tambahkan satu baris di
+`PREBUILD_CATEGORIES`, ikon di `IKON_KATEGORI` (editor) dan `TAMPILAN` (deck
+pelanggan), lalu chip di deck admin. TypeScript akan menandai `Record` yang
+belum lengkap.

@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 import {
+  Briefcase,
   Gamepad2,
   ImageOff,
   Layers,
@@ -18,6 +19,7 @@ import {
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { PREBUILD_CATEGORIES, type PrebuildCategoryId } from "@/lib/pc-prebuild/category"
 import { formatRupiah } from "@/lib/utils"
 
 import { deletePcPrebuildPreset, setPcPrebuildEnabled } from "../actions"
@@ -31,6 +33,8 @@ type KartuPreset = {
   id: string
   name: string
   summary: string
+  /** `null` = paket lama yang belum diberi kategori. */
+  category: PrebuildCategoryId | null
   cover: string | null
   imageCount: number
   itemCount: number
@@ -244,6 +248,17 @@ function PresetCard({ preset, onDelete }: { preset: KartuPreset; onDelete: () =>
         )}
 
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+          {/* Kategori di depan: paket tanpa kategori tampil di "Lainnya" di
+              halaman pelanggan, dan itu harus kelihatan dari deck. */}
+          {preset.category ? (
+            <Chip
+              tone="muted"
+              icon={preset.category === "gaming" ? Gamepad2 : Briefcase}
+              label={PREBUILD_CATEGORIES.find((c) => c.id === preset.category)?.label ?? ""}
+            />
+          ) : (
+            <Chip tone="warning" icon={TriangleAlert} label="Belum dikategorikan" />
+          )}
           {preset.analysisStale && <Chip tone="warning" icon={TriangleAlert} label="Perlu hitung ulang" />}
           {!preset.hasAnalysis && <Chip tone="muted" icon={Sparkles} label="Belum dianalisis" />}
           {/* Status tayang/draf ditampilkan JUGA saat basi. Dulu ia disembunyikan

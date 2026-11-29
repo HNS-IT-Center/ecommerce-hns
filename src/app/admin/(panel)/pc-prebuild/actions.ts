@@ -11,6 +11,7 @@ import {
   PC_PREBUILD_SETTING_KEY,
   parsePrebuildConfig,
 } from "@/lib/pc-prebuild/config"
+import { parsePrebuildCategory } from "@/lib/pc-prebuild/category"
 import { parsePrebuildGames } from "@/lib/pc-prebuild/games"
 import {
   getPrebuildAttributeFacets,
@@ -95,6 +96,13 @@ export async function savePcPrebuildPreset(preset: unknown) {
   const id = (preset as Record<string, unknown>).id
   if (typeof id !== "string" || !id) {
     return { success: false as const, error: "Paket tanpa id tidak bisa disimpan." }
+  }
+
+  // Wajib di SINI, bukan di parser. Parser juga membaca paket lama yang belum
+  // pernah diberi kategori, dan paket itu harus tetap tampil (di "Lainnya"),
+  // bukan dibuang. Yang dicegah hanya paket yang DISIMPAN tanpa kategori.
+  if (!parsePrebuildCategory((preset as Record<string, unknown>).category)) {
+    return { success: false as const, error: "Pilih kategori paket (PC Gaming atau PC Office) dulu." }
   }
 
   const config = await bacaConfigSegar()

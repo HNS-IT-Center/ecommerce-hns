@@ -131,6 +131,7 @@ export function toPrebuildView(
     id: preset.id,
     name: preset.name,
     summary: preset.summary,
+    category: preset.category,
     images: preset.images,
     cover: preset.images[0] ?? null,
     components,
