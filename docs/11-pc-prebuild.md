@@ -1424,23 +1424,32 @@ docs/17 §18.
 ## 18. Kategori paket: PC Gaming & PC Office (29 November 2026)
 
 Setiap paket punya `category` (`"gaming"` | `"office"`), dan `/pc-prebuild`
-menampilkannya sebagai **bagian bertumpuk**: chip lompat di atas, lalu kepala
-bagian "PC Gaming" berikut kartunya, lalu "PC Office". Daftar kategorinya ada
-di `lib/pc-prebuild/category.ts`, berkas tanpa impor supaya Client Component
-boleh memakainya (§7).
+menampilkannya sebagai **tab**: *Semua · PC Gaming · PC Office*, masing-masing
+dengan jumlah paketnya. "Semua" adalah bawaan, dan di tab itu tiap kartu
+memakai lencana Gaming/Office di pojok fotonya. Daftar kategorinya ada di
+`lib/pc-prebuild/category.ts`, berkas tanpa impor supaya Client Component boleh
+memakainya (§7).
 
-**Kenapa bagian bertumpuk, bukan tab.** User memilihnya dari mockup dua opsi:
-semua paket terlihat tanpa klik. **Baris kartu yang digeser ke samping per
-bagian sengaja tidak dipakai**, karena kartunya sendiri sudah digeser kiri-kanan
-untuk sisi performa (§11), dan dua geser horizontal yang bertumpuk di ponsel
-membuat salah satunya tidak bisa dipakai. Chip lompat cukup tautan `#pc-gaming`
-/ `#pc-office` biasa; deck tetap Server Component. Bagian ber-`scroll-mt-20`
-supaya kepalanya tidak tertutup header toko yang `fixed`.
+**Tab = tautan, bukan state.** Tiap tab adalah `<Link>` ke
+`/pc-prebuild?kategori=<id>` (`scroll={false}`), jadi deck tetap Server
+Component dan tiap kategori punya alamat untuk banner atau WhatsApp CS. Nilai
+asing di `?kategori=` dibaca sebagai "Semua", begitu pula kategori yang kini
+tidak punya paket (tab-nya tidak dirender). Ketiga alamat ber-canonical
+`/pc-prebuild`, karena tab hanya menyaring daftar yang sama (docs/15 §1).
+Bilah tab menempel di `top-16`, tepat di bawah header toko yang `fixed`.
+
+**Riwayat: bagian bertumpuk → tab, di hari yang sama.** Versi pertama
+(`2825278`, tayang di `2e680f4`) menumpuk bagian "PC Gaming" lalu "PC Office"
+dengan chip lompat. Setelah melihatnya, user pindah ke tab: bagian bertumpuk
+terlihat janggal ketika tiap bagian hanya berisi satu-dua kartu. **Baris kartu
+yang digeser ke samping tidak dipakai di versi mana pun**, karena kartunya
+sendiri sudah digeser kiri-kanan untuk sisi performa (§11), dan dua geser
+horizontal yang bertumpuk di ponsel membuat salah satunya tidak bisa dipakai.
 
 **Dipilih staff, tidak pernah ditebak.** Kategori tidak diturunkan dari nama
 paket ("Office" di nama) ataupun dari `resolutionTier: "office"` hasil AI. Nama
 bisa diganti, dan analisis bisa belum ada atau belum tayang. Kalau kategori
-menumpang keduanya, paket berpindah bagian tanpa ada yang mengubah kategorinya.
+menumpang keduanya, paket berpindah tab tanpa ada yang mengubah kategorinya.
 
 **Wajib saat disimpan, opsional di data.**
 
@@ -1450,19 +1459,20 @@ menumpang keduanya, paket berpindah bagian tanpa ada yang mengubah kategorinya.
 | `savePcPrebuildPreset` | **Ditolak** dengan pesan "Pilih kategori paket…". Editor juga memeriksanya lebih dulu. |
 | Editor `/admin/pc-prebuild/<id>` | Peringatan kuning di bawah pemilih. |
 | Deck `/admin/pc-prebuild` | Chip "Belum dikategorikan". |
-| `/pc-prebuild` | Masuk bagian **"Lainnya"**, paling bawah. |
+| `/pc-prebuild` | Hanya muncul di tab **Semua**, tanpa lencana. Tidak ada tab "Lainnya". |
 
 Pemeriksaannya sengaja di action, bukan di parser: parser juga membaca paket
 lama, dan menolaknya di sana akan menghilangkan paket dari halaman pelanggan.
 
-**Kalau semua paket belum berkategori**, deck tampil persis seperti sebelum
-fitur ini ada: satu grid, tanpa kepala bagian. Kepala "Lainnya" sendirian tidak
-memisahkan apa pun. Chip lompat hanya muncul kalau ada dua bagian atau lebih.
+**Kalau belum ada satu paket pun yang berkategori**, tab tidak dirender dan
+deck tampil persis seperti sebelum fitur ini ada. Tab yang dua di antaranya
+kosong tidak memisahkan apa pun.
 
 Kategori bukan harga, jadi di luar wilayah CLAUDE.md §2.7. Ia tidak ikut ke
 keranjang, PDF, atau quotation.
 
 **Menambah kategori ketiga** (mis. Workstation): tambahkan satu baris di
-`PREBUILD_CATEGORIES`, ikon di `IKON_KATEGORI` (editor) dan `TAMPILAN` (deck
-pelanggan), lalu chip di deck admin. TypeScript akan menandai `Record` yang
-belum lengkap.
+`PREBUILD_CATEGORIES`, ikon di `IKON_KATEGORI` (editor) serta `IKON`/`TILE`
+(deck pelanggan), lalu warna lencana di `prebuild-card.tsx` dan chip di deck
+admin. TypeScript menandai `Record` yang belum lengkap, tapi lencana kartu dan
+chip admin memakai percabangan biasa, jadi periksa keduanya sendiri.

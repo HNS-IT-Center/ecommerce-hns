@@ -3,8 +3,17 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useRef, useState } from "react"
-import { ArrowRight, ChevronLeft, ChevronRight, ImageOff, TriangleAlert } from "lucide-react"
+import {
+  ArrowRight,
+  Briefcase,
+  ChevronLeft,
+  ChevronRight,
+  Gamepad2,
+  ImageOff,
+  TriangleAlert,
+} from "lucide-react"
 
+import { PREBUILD_CATEGORIES } from "@/lib/pc-prebuild/category"
 import type { PrebuildGame } from "@/lib/pc-prebuild/games"
 import {
   findFpsEntry,
@@ -107,9 +116,14 @@ import { UseCaseChips } from "./use-cases"
 type Props = {
   view: PrebuildView
   games: PrebuildGame[]
+  /**
+   * Tampilkan lencana Gaming/Office di pojok foto. Hanya dinyalakan di tab
+   * "Semua" — di tab kategori, lencananya cuma mengulang nama tab yang aktif.
+   */
+  showCategory?: boolean
 }
 
-export function PrebuildCard({ view, games }: Props) {
+export function PrebuildCard({ view, games, showCategory = false }: Props) {
   const router = useRouter()
   const trackRef = useRef<HTMLDivElement>(null)
   const [sisi, setSisi] = useState<0 | 1>(0)
@@ -189,7 +203,7 @@ export function PrebuildCard({ view, games }: Props) {
           onScroll={saatGulir}
           className="no-scrollbar flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain"
         >
-          <SisiKomponen view={view} onOpen={bukaDetail} />
+          <SisiKomponen view={view} onOpen={bukaDetail} showCategory={showCategory} />
           {adaPerforma && <SisiPerforma view={view} games={games} onOpen={bukaDetail} />}
         </div>
       </div>
@@ -272,7 +286,17 @@ export function PrebuildCard({ view, games }: Props) {
  * kepala berkas); yang di sini cuma pintasan tetikus supaya menekan foto atau
  * daftar komponen ikut membuka detail.
  */
-function SisiKomponen({ view, onOpen }: { view: PrebuildView; onOpen: () => void }) {
+function SisiKomponen({
+  view,
+  onOpen,
+  showCategory,
+}: {
+  view: PrebuildView
+  onOpen: () => void
+  showCategory: boolean
+}) {
+  const kategori = showCategory ? PREBUILD_CATEGORIES.find((c) => c.id === view.category) : undefined
+  const IkonKategori = view.category === "office" ? Briefcase : Gamepad2
   return (
     <div
       onClick={onOpen}
@@ -300,6 +324,16 @@ function SisiKomponen({ view, onOpen }: { view: PrebuildView; onOpen: () => void
             </>
           }
         />
+        {kategori && (
+          <span
+            className={`absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full py-0.5 pl-1.5 pr-2 text-[11px] font-bold text-white shadow-sm ${
+              view.category === "office" ? "bg-success" : "bg-brand-green"
+            }`}
+          >
+            <IkonKategori className="h-3 w-3" aria-hidden="true" />
+            {kategori.shortLabel}
+          </span>
+        )}
       </div>
 
       <div className="shrink-0 px-4 pb-2 pt-3">

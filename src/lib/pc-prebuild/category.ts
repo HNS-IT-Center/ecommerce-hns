@@ -15,7 +15,7 @@
  * mengubah kategorinya. Yang menentukan hanya bidang `category` di preset.
  *
  * Paket lama yang belum punya kategori tetap SAH — parser membiarkannya kosong
- * dan halaman pelanggan menaruhnya di bagian "Lainnya". Yang mewajibkan
+ * dan halaman pelanggan hanya menampilkannya di tab "Semua". Yang mewajibkan
  * kategori hanya penyimpanan dari panel admin (`savePcPrebuildPreset`), supaya
  * paket yang disimpan sejak fitur ini ada tidak bisa lupa diberi kategori,
  * tanpa membuat paket lama hilang dari halaman.

@@ -8,86 +8,109 @@ import type { PrebuildView } from "../lib/types"
 import { PrebuildCard } from "./prebuild-card"
 
 /**
- * Deck kartu di `/pc-prebuild`, dibagi per kategori: PC Gaming, PC Office, lalu
- * "Lainnya" untuk paket lama yang belum diberi kategori.
+ * Deck kartu di `/pc-prebuild`, dengan tab Semua · PC Gaming · PC Office.
  *
  * Server Component: tidak ada state di tingkat daftar, dan setiap kartu
- * mengurus sisinya sendiri. Membungkus seluruh deck jadi Client Component akan
- * menyeret seluruh daftar paket ke bundle browser tanpa satu pun kegunaan
- * tambahan. Chip lompat di atas cukup tautan `#anchor` biasa, tanpa JavaScript.
+ * mengurus sisinya sendiri. Tab-nya **tautan biasa** ke `?kategori=<id>`,
+ * bukan tombol ber-state — halaman tetap dirender server, tiap tab punya
+ * alamat sendiri yang bisa dipasang di banner atau dikirim CS lewat WhatsApp,
+ * dan tidak ada seluruh daftar paket yang ikut terseret ke bundle browser.
  *
- * ## Kenapa bagian bertumpuk, bukan tab — dan bukan baris geser
+ * ## Riwayat: bagian bertumpuk → tab (29 November 2026)
  *
- * Dipilih user 29 November 2026 dari mockup dua opsi: semua paket terlihat
- * tanpa klik. Baris kartu yang digeser ke samping per bagian SENGAJA tidak
- * dipakai: kartunya sendiri sudah digeser kiri-kanan untuk sisi performa
- * (docs/11-pc-prebuild.md §11), dan dua gestur geser horizontal yang bertumpuk
- * di ponsel membuat salah satunya tidak bisa dipakai.
+ * Versi pertama hari itu menumpuk bagian "PC Gaming" lalu "PC Office". Setelah
+ * melihatnya tayang, user memilih tab (opsi A dari mockup yang sama). Baris
+ * kartu yang digeser ke samping tetap TIDAK dipakai di versi mana pun: kartunya
+ * sendiri sudah digeser kiri-kanan untuk sisi performa (docs/11-pc-prebuild.md
+ * §11), dan dua geser horizontal bertumpuk membuat salah satunya mati di ponsel.
  *
- * ## Satu kelompok saja = tanpa kepala bagian
+ * ## Paket tanpa kategori
  *
- * Kalau seluruh paket jatuh di satu kelompok "Lainnya" (keadaan tepat setelah
- * fitur ini tayang, sebelum staff mengisi kategori), deck tampil persis seperti
- * sebelum ada kategori. Kepala "Lainnya" sendirian tidak memisahkan apa pun.
+ * Hanya muncul di tab "Semua" — tidak ada tab "Lainnya". Kalau BELUM ADA satu
+ * paket pun yang berkategori, tab tidak dirender sama sekali dan deck tampil
+ * persis seperti sebelum fitur ini ada: tiga tab yang dua di antaranya kosong
+ * tidak memisahkan apa pun.
  */
 
 type Props = {
   views: PrebuildView[]
   games: PrebuildGame[]
-}
-
-type GroupKey = PrebuildCategoryId | "other"
-
-type Group = {
-  key: GroupKey
-  anchor: string
-  label: string
-  description: string
-  views: PrebuildView[]
+  /** Dari `?kategori=`, sudah disaring `parsePrebuildCategory`. `null` = tab Semua. */
+  activeCategory: PrebuildCategoryId | null
 }
 
 /**
- * Rupa tiap kelompok. Ikon dan warna ditaruh di sini, bukan di `category.ts`,
- * supaya berkas data itu tetap bebas impor (lucide adalah komponen React).
+ * Ikon tiap kategori. Ditaruh di sini, bukan di `category.ts`, supaya berkas
+ * data itu tetap bebas impor (lucide adalah komponen React).
  */
-const TAMPILAN: Record<GroupKey, { icon: LucideIcon; band: string; tile: string }> = {
-  gaming: { icon: Gamepad2, band: "bg-brand-green/10", tile: "bg-brand-green text-white" },
-  office: { icon: Briefcase, band: "bg-success/10", tile: "bg-success text-white" },
-  other: { icon: LayoutGrid, band: "bg-muted", tile: "bg-foreground/80 text-background" },
+const IKON: Record<PrebuildCategoryId, LucideIcon> = {
+  gaming: Gamepad2,
+  office: Briefcase,
 }
 
-function groupViews(views: PrebuildView[]): Group[] {
-  const groups: Group[] = PREBUILD_CATEGORIES.map((category) => ({
-    key: category.id,
-    anchor: `pc-${category.id}`,
-    label: category.label,
-    description: category.description,
-    // `views` sudah terurut menurut `order` — penyaringan mempertahankannya.
-    views: views.filter((view) => view.category === category.id),
-  }))
-
-  groups.push({
-    key: "other",
-    anchor: "pc-lainnya",
-    label: "Lainnya",
-    description: "Paket rakitan lain dari teknisi HNS.",
-    views: views.filter((view) => view.category === null),
-  })
-
-  return groups.filter((group) => group.views.length > 0)
+const TILE: Record<PrebuildCategoryId, string> = {
+  gaming: "bg-brand-green text-white",
+  office: "bg-success text-white",
 }
 
-function CardGrid({ views, games }: Props) {
+function CardGrid({
+  views,
+  games,
+  showCategory,
+}: {
+  views: PrebuildView[]
+  games: PrebuildGame[]
+  showCategory: boolean
+}) {
   return (
     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       {views.map((view) => (
-        <PrebuildCard key={view.id} view={view} games={games} />
+        <PrebuildCard key={view.id} view={view} games={games} showCategory={showCategory} />
       ))}
     </div>
   )
 }
 
-export function PrebuildDeck({ views, games }: Props) {
+function Tab({
+  href,
+  active,
+  icon: Icon,
+  label,
+  count,
+}: {
+  href: string
+  active: boolean
+  icon: LucideIcon
+  label: string
+  count: number
+}) {
+  return (
+    <Link
+      href={href}
+      // `scroll={false}`: tab menempel di atas, jadi berpindah tab tidak perlu
+      // melempar halaman kembali ke puncak.
+      scroll={false}
+      aria-current={active ? "page" : undefined}
+      className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/40 ${
+        active
+          ? "border-foreground bg-foreground text-background"
+          : "bg-card hover:border-brand-green"
+      }`}
+    >
+      <Icon className="h-4 w-4" aria-hidden="true" />
+      {label}
+      <span
+        className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
+          active ? "bg-background/20" : "bg-muted text-muted-foreground"
+        }`}
+      >
+        {count}
+      </span>
+    </Link>
+  )
+}
+
+export function PrebuildDeck({ views, games, activeCategory }: Props) {
   if (views.length === 0) {
     return (
       <div className="flex min-h-placeholder flex-col items-center justify-center gap-4 px-4 text-center">
@@ -112,72 +135,69 @@ export function PrebuildDeck({ views, games }: Props) {
     )
   }
 
-  const groups = groupViews(views)
+  // Kategori tanpa paket tidak dapat tab. `views` sudah terurut menurut
+  // `order`, dan penyaringan mempertahankan urutannya.
+  const kategori = PREBUILD_CATEGORIES.map((c) => ({
+    ...c,
+    views: views.filter((view) => view.category === c.id),
+  })).filter((c) => c.views.length > 0)
 
-  if (groups.length === 1 && groups[0].key === "other") {
-    return <CardGrid views={views} games={games} />
+  if (kategori.length === 0) {
+    return <CardGrid views={views} games={games} showCategory={false} />
   }
 
+  // Tautan lama ke kategori yang kini kosong jatuh ke "Semua", bukan ke
+  // halaman tanpa kartu.
+  const aktif = kategori.find((c) => c.id === activeCategory) ?? null
+  const tampil = aktif ? aktif.views : views
+  const IkonAktif = aktif ? IKON[aktif.id] : LayoutGrid
+
   return (
-    <div className="space-y-8 md:space-y-10">
-      {groups.length > 1 && (
-        <nav aria-label="Kategori paket" className="flex flex-wrap gap-2.5">
-          {groups.map((group) => {
-            const { icon: Icon, tile } = TAMPILAN[group.key]
-            return (
-              <a
-                key={group.key}
-                href={`#${group.anchor}`}
-                className="inline-flex items-center gap-2.5 rounded-xl border bg-card py-2 pl-2 pr-4 text-sm font-semibold transition-colors hover:border-brand-green focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/40"
-              >
-                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tile}`}>
-                  <Icon className="h-4 w-4" />
-                </span>
-                <span className="leading-tight">
-                  {group.label}
-                  <span className="block text-xs font-medium text-muted-foreground">
-                    {group.views.length} paket
-                  </span>
-                </span>
-              </a>
-            )
-          })}
+    <div className="space-y-5">
+      {/* Menempel di bawah header toko (`fixed`, 4rem). Margin negatif +
+          padding yang sama membuat latarnya selebar kolom, supaya kartu yang
+          digulir di bawahnya tidak mengintip dari sisi kiri-kanan tab. */}
+      <div className="sticky top-16 z-30 -mx-4 bg-page/95 px-4 py-2.5 backdrop-blur md:-mx-6 md:px-6">
+        <nav
+          aria-label="Kategori paket"
+          className="-my-1 flex gap-2 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <Tab
+            href="/pc-prebuild"
+            active={aktif === null}
+            icon={LayoutGrid}
+            label="Semua"
+            count={views.length}
+          />
+          {kategori.map((c) => (
+            <Tab
+              key={c.id}
+              href={`/pc-prebuild?kategori=${c.id}`}
+              active={aktif?.id === c.id}
+              icon={IKON[c.id]}
+              label={c.label}
+              count={c.views.length}
+            />
+          ))}
         </nav>
+      </div>
+
+      {aktif ? (
+        <p className="flex items-center gap-2.5 text-sm text-muted-foreground">
+          <span
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${TILE[aktif.id]}`}
+          >
+            <IkonAktif className="h-4 w-4" aria-hidden="true" />
+          </span>
+          {aktif.description}
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Menampilkan semua paket. Pilih kategori untuk menyaring.
+        </p>
       )}
 
-      {groups.map((group) => {
-        const { icon: Icon, band, tile } = TAMPILAN[group.key]
-        const titleId = `${group.anchor}-judul`
-        return (
-          // `scroll-mt-20`: header toko `fixed` setinggi 4rem — tanpa ini kepala
-          // bagian tertutup header saat chip lompat ditekan.
-          <section
-            key={group.key}
-            id={group.anchor}
-            aria-labelledby={titleId}
-            className="scroll-mt-20 space-y-4 md:space-y-5"
-          >
-            <div className={`flex items-center gap-3 rounded-2xl px-4 py-3.5 md:gap-4 md:px-5 ${band}`}>
-              <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl md:h-11 md:w-11 ${tile}`}
-              >
-                <Icon className="h-5 w-5" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <h2 id={titleId} className="text-lg font-extrabold tracking-tight md:text-xl">
-                  {group.label}
-                </h2>
-                <p className="text-xs text-muted-foreground md:text-sm">{group.description}</p>
-              </div>
-              <span className="shrink-0 text-xs font-bold tabular-nums md:text-sm">
-                {group.views.length} paket
-              </span>
-            </div>
-
-            <CardGrid views={group.views} games={games} />
-          </section>
-        )
-      })}
+      <CardGrid views={tampil} games={games} showCategory={aktif === null} />
     </div>
   )
 }

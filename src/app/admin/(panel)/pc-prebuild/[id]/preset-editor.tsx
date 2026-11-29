@@ -597,7 +597,7 @@ function PemilihKategori({
       {!value && (
         <p className="mt-1.5 flex items-center gap-1.5 text-xs text-warning">
           <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
-          Belum dipilih. Paket tanpa kategori tampil di bagian &quot;Lainnya&quot; di halaman
+          Belum dipilih. Paket tanpa kategori hanya tampil di tab &quot;Semua&quot; di halaman
           pelanggan.
         </p>
       )}

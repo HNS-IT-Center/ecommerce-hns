@@ -99,7 +99,7 @@ export async function savePcPrebuildPreset(preset: unknown) {
   }
 
   // Wajib di SINI, bukan di parser. Parser juga membaca paket lama yang belum
-  // pernah diberi kategori, dan paket itu harus tetap tampil (di "Lainnya"),
+  // pernah diberi kategori, dan paket itu harus tetap tampil (di tab "Semua"),
   // bukan dibuang. Yang dicegah hanya paket yang DISIMPAN tanpa kategori.
   if (!parsePrebuildCategory((preset as Record<string, unknown>).category)) {
     return { success: false as const, error: "Pilih kategori paket (PC Gaming atau PC Office) dulu." }

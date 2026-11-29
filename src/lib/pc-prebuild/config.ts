@@ -163,7 +163,7 @@ export type PcPrebuildPreset = {
    * `/pc-prebuild`. Dipilih staff, tidak pernah ditebak (lihat `category.ts`).
    *
    * Opsional di DATA supaya paket lama tetap terbaca; wajib saat DISIMPAN dari
-   * panel admin. Paket tanpa kategori tampil di bagian "Lainnya".
+   * panel admin. Paket tanpa kategori hanya tampil di tab "Semua".
    */
   category?: PrebuildCategoryId
   slots: PcPrebuildSlot[]

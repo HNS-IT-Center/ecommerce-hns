@@ -5,6 +5,7 @@ import { Footer } from "@/components/layout/footer"
 import { PrebuildDeck } from "@/features/pc-prebuild/components/prebuild-deck"
 import { toPrebuildView } from "@/features/pc-prebuild/lib/to-view"
 import { getPcBuilderConfig } from "@/lib/pc-builder/config"
+import { parsePrebuildCategory } from "@/lib/pc-prebuild/category"
 import { getPcPrebuildConfig, getPcPrebuildGames } from "@/lib/pc-prebuild/config"
 import { resolvePrebuildPresets } from "@/lib/pc-prebuild/resolve"
 import { getStockDisplayMode } from "@/lib/api/stock-display"
@@ -13,6 +14,14 @@ export const metadata = {
   title: "PC Prebuild",
   description:
     "Paket PC rakitan yang sudah dipilihkan teknisi HNS. Bisa langsung dipesan, bisa juga diubah dulu sesuai kebutuhan.",
+  // Tab `?kategori=` hanya menyaring daftar yang sama, jadi semuanya menunjuk
+  // ke satu alamat — bukan tiga halaman yang dinilai Google sebagai duplikat.
+  // Canonical per halaman, BUKAN di layout (docs/15-seo.md §1).
+  alternates: { canonical: "/pc-prebuild" },
+}
+
+type Props = {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }
 
 /**
@@ -24,8 +33,10 @@ export const metadata = {
  * `toPrebuildView()`, jadi hanya analisis yang sudah ditayangkan staff dan belum
  * basi yang bisa terlihat pelanggan.
  */
-export default async function PcPrebuildPage() {
+export default async function PcPrebuildPage({ searchParams }: Props) {
   const config = await getPcPrebuildConfig()
+  // Nilai asing (atau `?kategori=` ganda) dibaca sebagai tab "Semua".
+  const activeCategory = parsePrebuildCategory((await searchParams).kategori) ?? null
 
   // Sakelar mati = rute ini tidak ada bagi pelanggan (docs/11-pc-prebuild.md §5).
   // Presetnya tetap tersimpan; mematikan bukan menghapus.
@@ -52,7 +63,7 @@ export default async function PcPrebuildPage() {
             </p>
           </header>
 
-          <PrebuildDeck views={views} games={games} />
+          <PrebuildDeck views={views} games={games} activeCategory={activeCategory} />
         </div>
       </main>
       <Footer />
