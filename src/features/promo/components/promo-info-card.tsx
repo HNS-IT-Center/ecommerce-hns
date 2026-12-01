@@ -1,5 +1,3 @@
-import { ChevronDown } from "lucide-react"
-
 import WhatsappIcon from "@/components/icons/whatsapp-icon"
 import { buildWhatsAppUrl } from "@/lib/api/whatsapp"
 import { cn } from "@/lib/utils"
@@ -24,7 +22,8 @@ type PromoInfoCardProps = {
 }
 
 /**
- * Kartu di bawah banner: status, judul, hitung mundur, durasi, dan syarat.
+ * Kartu di bawah banner: status, judul, hitung mundur, durasi, dan syarat
+ * (syarat selalu terbuka — TSK-0274).
  *
  * Susunannya memakai area grid, bukan urutan DOM, supaya satu markup melayani
  * dua tata letak: di HP hitung mundur naik tepat di bawah judul (itu yang
@@ -106,18 +105,26 @@ export function PromoInfoCard({
         timelineClassName="[grid-area:tl] md:mt-5"
       />
 
+      {/*
+        Always open, never collapsed: these terms decide whether a customer
+        actually gets the discount shown on the banner, so hiding them behind
+        a click invites disputes at the counter.
+      */}
       {termList.length > 0 && (
-        <details className="group [grid-area:terms] md:mt-4">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-primary [&::-webkit-details-marker]:hidden">
-            Syarat & ketentuan
-            <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
-          </summary>
-          <ul className="mt-2.5 list-disc space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
+        <div
+          aria-labelledby="promo-terms-title"
+          role="region"
+          className="rounded-xl border-l-4 border-primary bg-muted/60 px-4 py-3.5 [grid-area:terms] md:mt-5 md:px-5 md:py-4"
+        >
+          <h2 id="promo-terms-title" className="text-base font-bold tracking-tight">
+            Syarat & Ketentuan
+          </h2>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-foreground/85 md:text-base">
             {termList.map((term, index) => (
               <li key={index}>{term}</li>
             ))}
           </ul>
-        </details>
+        </div>
       )}
     </section>
   )
