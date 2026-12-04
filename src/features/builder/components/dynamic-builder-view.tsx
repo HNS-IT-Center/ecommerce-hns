@@ -150,14 +150,16 @@ type DynamicBuilderViewProps = {
    */
   savedBuildKosong?: boolean
   /**
-   * Kuantitas komponen boleh melebihi stok — untuk akun ber-izin `stok-lihat`
-   * (Sales, Kasir, dst.), dihitung di server. Sales yang menyusun 4 unit PC
-   * dari komponen bersisa 1 tetap bisa menyusunnya; kelebihannya ditandai
-   * "perlu indent" di kartu. Pelanggan tetap dibatasi stok.
+   * Tandai kelebihan kuantitas atas stok sebagai "perlu indent" di kartu —
+   * untuk akun ber-izin `stok-lihat` (Sales, Kasir, dst.), dihitung di server.
    *
-   * Hanya mengubah APA YANG BISA DIKLIK, bukan harga (CLAUDE.md §2.7).
+   * Tombol + sendiri TIDAK lagi bergantung pada ini: sejak 4 Des 2026 ia tidak
+   * dikunci stok untuk siapa pun (lihat `capAtStock` di `ProductCardBuilder`).
+   * Yang tetap khusus staff hanya keterangannya, karena ia menyebut angka stok.
+   *
+   * Tidak mengubah harga (CLAUDE.md §2.7).
    */
-  allowOverStock?: boolean
+  showOverStockNote?: boolean
 }
 
 /**
@@ -173,7 +175,7 @@ export function DynamicBuilderView({
   revisionLoad = null,
   savedBuildLoad = null,
   savedBuildKosong = false,
-  allowOverStock = false,
+  showOverStockNote = false,
 }: DynamicBuilderViewProps) {
   const { 
     steps, setSteps, selections, activeStepId, setActiveStep, 
@@ -2476,7 +2478,11 @@ export function DynamicBuilderView({
                       selectedVariations={selectedVariations}
                       allowMultiple={activeStep?.allowMultiple ?? false}
                       displayAttributeIds={configuredAttributeIds}
-                      allowOverStock={allowOverStock}
+                      // Tidak dikunci stok: klik gambar/nama juga tidak
+                      // pernah dikunci, dan dua jalan menambah yang berbeda
+                      // jawaban terbaca sebagai tombol + yang rusak.
+                      capAtStock={false}
+                      showOverStockNote={showOverStockNote}
                     />
                   )
                 })}

@@ -92,14 +92,25 @@ interface ProductCardBuilderProps {
   allowMultiple?: boolean
   onUpdateVariationQuantity?: (variationId: number, quantity: number) => void
   /**
-   * Tombol + tidak berhenti di angka stok, dan kelebihannya ditandai "perlu
-   * indent". Untuk staff ber-izin `stok-lihat` di wizard — sales yang menyusun
-   * beberapa unit PC sekaligus. Bawaannya `false`: pelanggan tetap dibatasi
-   * stok, dan panel PC Prebuild tidak berubah.
+   * Tombol + berhenti di angka stok. Bawaannya `true` — panel PC Prebuild
+   * memakainya begitu.
+   *
+   * Wizard pelanggan mematikannya untuk SEMUA pengunjung (4 Des 2026).
+   * Dulu tombol + terkunci di angka stok, sementara klik gambar/nama — yang
+   * memanggil `selectProduct` dan tidak pernah memeriksa stok — tetap menambah
+   * satu. Pelanggan melihatnya sebagai tombol rusak. Melebihi stok tidak
+   * berbahaya: harganya tetap katalog, dan CS mengonfirmasi ketersediaan
+   * sebelum transaksi (pesanan indent).
    *
    * Stok 0 tetap tidak bisa dipilih; ini hanya soal MENAMBAH yang sudah ada.
    */
-  allowOverStock?: boolean
+  capAtStock?: boolean
+  /**
+   * Tandai kelebihan kuantitas sebagai "Stok N · M perlu indent". Hanya untuk
+   * akun ber-izin `stok-lihat`: keterangan ini menyebut angka stok, yang
+   * sengaja tidak diperlihatkan kepada tamu dan pelanggan biasa.
+   */
+  showOverStockNote?: boolean
 }
 
 /**
@@ -121,7 +132,8 @@ export function ProductCardBuilder({
   selectedVariations = [],
   allowMultiple = false,
   onUpdateVariationQuantity,
-  allowOverStock = false,
+  capAtStock = true,
+  showOverStockNote = false,
 }: ProductCardBuilderProps) {
   // Show only attributes that are required by the builder configuration across all steps
   const displayAttributes = product.attributes.filter(attr => displayAttributeIds.includes(attr.attributeId))
@@ -135,7 +147,7 @@ export function ProductCardBuilder({
 
   const isSelected = quantity > 0
   // Hanya untuk produk biasa; produk bervarian menandai tiap barisnya sendiri.
-  const cardNote = allowOverStock && !hasVariations ? overStockNote(quantity, product.stock) : null
+  const cardNote = showOverStockNote && !hasVariations ? overStockNote(quantity, product.stock) : null
 
   return (
     <div className={`group relative flex flex-col rounded-xl bg-card shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-lg ${isSelected ? 'ring-2 ring-brand-green' : ''}`}>
@@ -297,7 +309,7 @@ export function ProductCardBuilder({
                   ditulis apa adanya, karena inilah yang membedakannya dari
                   saudara-saudaranya di rakitan, di PDF, dan di build log. */}
               {selectedVariations.map((line) => {
-                const lineNote = allowOverStock ? overStockNote(line.quantity, line.stock) : null
+                const lineNote = showOverStockNote ? overStockNote(line.quantity, line.stock) : null
                 return (
                 <div
                   key={line.variationId}
@@ -330,7 +342,7 @@ export function ProductCardBuilder({
                       aria-label={`Tambah ${line.label}`}
                       className="h-5 w-5 rounded-full bg-background hover:bg-brand-green/20 hover:text-brand-green shadow-sm cursor-pointer active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
                       onClick={() => onUpdateVariationQuantity?.(line.variationId, line.quantity + 1)}
-                      disabled={!allowOverStock && line.quantity >= line.stock}
+                      disabled={capAtStock && line.quantity >= line.stock}
                     >
                       <Plus className="h-2.5 w-2.5" />
                     </Button>
@@ -381,7 +393,7 @@ export function ProductCardBuilder({
                     size="icon"
                     className="h-6 w-6 rounded-full bg-background hover:bg-brand-green/20 hover:text-brand-green shadow-sm cursor-pointer active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
                     onClick={() => onUpdateQuantity(quantity + 1)}
-                    disabled={!allowOverStock && quantity >= product.stock}
+                    disabled={capAtStock && quantity >= product.stock}
                   >
                     <Plus className="h-3 w-3" />
                   </Button>

@@ -317,10 +317,10 @@ export default async function BuildPcPage({
             savedBuildLoad={savedBuildLoad}
             savedBuildKosong={savedBuildKosong}
             // Dari `getCurrentCustomer()` di server, izin yang sama dengan
-            // jumlah stok di halaman produk. Tidak ada pemeriksaan stok di
-            // keranjang maupun server action builder, jadi ini hanya membuka
-            // tombol + — bukan celah baru.
-            allowOverStock={customer?.canViewStock === true}
+            // jumlah stok di halaman produk. Hanya mengatur keterangan
+            // "perlu indent" (yang menyebut angka stok) — tombol + sudah
+            // terbuka untuk semua pengunjung.
+            showOverStockNote={customer?.canViewStock === true}
           />
 
           {/*

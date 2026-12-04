@@ -40,8 +40,9 @@ export const DEFAULT_STOCK_DISPLAY_MODE: StockDisplayMode = "actual"
  * Angka stok yang dipinjamkan saat mode `always_available` menutupi stok kosong.
  *
  * Perlu angka, bukan sekadar boolean, karena beberapa layar menurunkan
- * ketersediaan dari `stock > 0` dan PC Builder membatasi kuantitas dengan
- * `quantity >= stock`. Nilainya cukup besar supaya pembatas itu tidak menahan
+ * ketersediaan dari `stock > 0` dan kartu komponen panel PC Prebuild membatasi
+ * kuantitas dengan `quantity >= stock` (wizard pelanggan tidak lagi, sejak
+ * 4 Des 2026). Nilainya cukup besar supaya pembatas itu tidak menahan
  * pesanan yang memang sengaja dibolehkan.
  */
 const ASSUMED_STOCK = 99
