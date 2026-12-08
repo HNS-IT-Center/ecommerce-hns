@@ -2469,3 +2469,119 @@ lapisan data:
   `promo-banners`.
 - `parseDateInput` pindah dari `admin/(panel)/banner/actions.ts` ke
   `lib/utils/banner.ts`, dipakai bersama banner, kampanye, dan promo.
+
+## 43. Urutan pilihan varian per produk (7 Desember 2026)
+
+`PUT/POST /api/admin/products` menerima field opsional baru:
+
+```ts
+variation_value_order?: Record<string, string[]>
+// { "kapasitas": ["128GB", "256GB", "512GB", "1TB", "2TB"] }
+```
+
+Kuncinya nama atribut pembeda dalam huruf kecil, isinya nilai berurutan. Ia
+menentukan `product_attributes.position` baris atribut pembeda milik INDUK —
+kolom yang sudah dibaca halaman produk lewat `productInclude`
+(`orderBy: position`). **Tidak ada kolom atau migrasi baru.**
+
+- Diatur staff dengan menyeret chip mendatar di kartu "2. Daftar varian"
+  (`admin/(panel)/produk/variation-value-order.tsx`; keyboard: panah
+  kiri/kanan). Urutannya
+  **per produk**, bukan global per atribut — keputusan 7 Desember 2026.
+- Aturan penggabungannya satu tempat, dipakai klien DAN server:
+  `lib/utils/variation-value-order.ts`. Nilai yang belum pernah diurutkan
+  (varian baru) menyusul di ujung; nilai yang tidak lagi dipakai varian
+  diabaikan; pencocokan tanpa membedakan huruf besar/kecil.
+- Body route ini hanya di-cast ke `ProductInput`, tidak divalidasi skema — jadi
+  `syncProductVariations` menyaringnya sendiri lewat `parseVariationValueOrder`
+  (bentuk asing dibuang, daftar dipotong ke batas wajar).
+- Tanpa field ini (pemanggil lama, skrip) perilakunya tetap seperti
+  sebelumnya: urutan = kemunculan pertama di daftar varian.
+- **Quick Edit ikut mengirimnya sejak 8 Desember 2026.** Sebelumnya tidak, dan
+  akibatnya menyimpan produk bervariasi dari Quick Edit (mis. hanya mengubah
+  harga satu varian) diam-diam menyusun ulang pilihan menurut urutan baris
+  varian — urutan yang diatur di form penuh hilang. Kini Quick Edit memuat
+  urutan tersimpan dengan cara yang sama seperti halaman edit, menampilkan
+  deretan chip yang sama, dan mengirim `variation_value_order` setiap kali
+  variannya ikut terkirim.
+- Halaman edit dan Quick Edit membuka daftar seret dengan urutan yang SEKARANG
+  tersimpan di induk (`product.attributes[].options`), bukan urutan baris varian
+  — keduanya bisa berbeda untuk produk hasil import CSV.
+
+## 44. Penahan brute force login: `lib/auth/login-throttle.ts` (7 Desember 2026)
+
+Sampai tanggal ini `/login` dan `admin/login` tidak membatasi percobaan sama
+sekali — hanya "lupa password" yang dibatasi (di memori). Sekarang keduanya
+memanggil modul yang sama, dengan hitungan di tabel `login_attempts`
+(migrasi `20261207155507_add_login_attempts`).
+
+| Kunci | Batas | Menahan |
+|---|---|---|
+| identitas yang diketik (huruf kecil, tanpa spasi tepi) | 5 gagal / 15 menit | menebak password satu akun |
+| IP pengirim | 30 gagal / 15 menit | mencoba banyak akun dari satu mesin |
+
+Aturan yang tidak boleh dilonggarkan:
+
+- **Diperiksa SEBELUM akun dicari dan password diverifikasi**, dan untuk
+  identitas yang tidak terdaftar juga. Kalau hanya akun yang ada yang bisa
+  terkunci, perilaku "terkunci" membocorkan email mana yang terdaftar.
+- **Yang disimpan sha256**, bukan email/username/IP mentah. Baris > 24 jam
+  dibuang di jalur gagal (tanpa cron). Tabelnya ikut STRUKTUR saja di
+  `scripts/tarik-data-produksi.mts`.
+- **Login berhasil menghapus catatan gagal identitasnya**, bukan catatan IP-nya.
+- **IP yang tidak terbaca melewati batas IP.** Semua pengunjung tanpa IP akan
+  berbagi satu kunci `unknown`, dan 30 salah ketik dari siapa saja akan
+  mengunci login seluruh situs.
+- **Satu kueri** untuk memeriksa kedua batas (kuota koneksi Hostinger).
+
+Batas IP membaca `x-forwarded-for` lewat `clientIpFrom` — nilai pertamanya
+bisa diisi pengirim sendiri, jadi batas IP hanya pelengkap. Batas identitas
+yang utama, dan ia tidak bisa diakali dengan memalsukan header.
+
+Harga yang diterima: pemilik akun yang identitasnya sedang ditebaki orang lain
+ikut menunggu sampai 15 menit. Staff tetap bisa masuk lewat HNS SSO, yang
+tidak melewati modul ini.
+
+## 45. Harga keranjang & rakitan PC tidak disimpan di browser (7 Desember 2026)
+
+Sampai tanggal ini `cart-storage` dan `pc-builder-storage` (localStorage)
+menyimpan harga, dan tampilan memakainya selagi katalog belum terbaca. Angka
+itu bisa berumur berminggu-minggu dan bisa disunting lewat devtools — tetap
+tampil walau halaman dimuat ulang. Server memang selalu menghitung ulang
+sebelum pesanan berangkat, tapi pelanggan sempat MELIHAT angka itu.
+
+Sekarang:
+
+| Bagian | Yang disimpan | Harga datang dari |
+|---|---|---|
+| Keranjang (`store/cart.ts`, v1) | id, kuantitas, nama, gambar, keterangan paket | `useCatalogPricing` → `prepareCheckoutWhatsApp` |
+| Rakitan PC (`store/new-builder.ts`, v2) | produk tanpa angka harga, bertanda `unpriced` | `useBuilderCatalogPricing` → `prepareBuildWhatsApp`; objek produk dibaca ulang lewat `fetchBuilderProductsByIds` |
+
+Isi lama dibersihkan lewat `migrate`, bukan dibuang — keranjang dan rakitan
+pelanggan tetap utuh, hanya angkanya yang dibaca ulang.
+
+Aturan tampilan:
+
+- **Harga yang belum datang = `<PricePending/>`, bukan angka lain.** Tidak ada
+  fallback ke harga lama, nol, atau total sebagian. `createCartPricer`
+  (`lib/cart/grouping.ts`) mengembalikan `undefined` untuk keadaan itu, dan
+  total keranjang `undefined` selama SATU baris pun belum diketahui. Di
+  builder aturan yang sama ada di `unitPriceOf`/`displayedTotal`.
+- **"Harga berubah" dibandingkan dengan angka server terakhir yang dilihat di
+  sesi ini** (ref di memori), bukan dengan apa pun di localStorage.
+- **`displayedUnitPrice` di `prepareCheckoutWhatsApp` kini opsional** — hanya
+  dikirim untuk baris yang angkanya sudah pernah tampil, dan tetap hanya untuk
+  mendeteksi perubahan, tidak pernah untuk menghitung.
+
+Kapan server ditanya:
+
+| Tempat | Saat |
+|---|---|
+| `/cart`, `/checkout` | dibuka; ada barang yang belum pernah ditanya; kembali ke tab (maks. 1×/menit) |
+| panel keranjang di header | panel dibuka, kalau isi berubah atau pembacaan terakhir > 1 menit lalu |
+| `/build-pc` | dibuka (2 kueri: harga + objek produk pulihan); kembali ke tab (maks. 1×/menit) |
+
+Mengubah kuantitas atau mengganti komponen TIDAK memicu kueri. "Kembali ke tab"
+memakai `hooks/use-on-tab-return.ts` (`visibilitychange`), sengaja bukan
+polling: kuota koneksi Hostinger (500/jam) dipakai juga oleh setiap halaman
+toko, dan tab yang tidak dilihat siapa pun tidak perlu harga terbaru.

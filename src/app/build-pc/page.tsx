@@ -5,6 +5,7 @@ import { HandoverToast } from "@/features/quotation/components/handover-toast"
 import { fetchBuilderProductsByIds } from "@/features/builder/actions"
 import { getPcBuilderConfig } from "@/lib/pc-builder/config"
 import { getPcPrebuildConfig } from "@/lib/pc-prebuild/config"
+import { findVisiblePreset } from "@/lib/pc-prebuild/visibility"
 import { getCurrentCustomer } from "@/lib/auth/customer"
 import { getQuotationIssuer } from "@/lib/api/quotation-issuer"
 import { getQuotationForRevision } from "@/lib/api/pc-build-quotes"
@@ -159,7 +160,12 @@ export default async function BuildPcPage({
 
   if (presetId) {
     const config = await getPcPrebuildConfig()
-    const preset = config.enabled ? config.presets.find((p) => p.id === presetId) : undefined
+    // Draf diperlakukan seperti paket yang tidak ada — kecuali bagi staff yang
+    // mempratinjaunya, supaya tombol "Ubah di PC Builder" di halaman pratinjau
+    // tetap bisa dicoba sebelum paketnya tayang (docs/11-pc-prebuild.md §19).
+    const preset = config.enabled
+      ? (await findVisiblePreset(config.presets, presetId))?.preset
+      : undefined
 
     if (preset) {
       /**

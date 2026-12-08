@@ -159,6 +159,25 @@ export type PcPrebuildPreset = {
   images: string[]
   order: number
   /**
+   * Tayang (`true`) atau draf (`false`) — per paket, terpisah dari sakelar
+   * `PcPrebuildConfig.enabled` yang menutup seluruh fitur.
+   *
+   * Draf BUKAN dihapus: paketnya tetap tersimpan utuh, hanya tidak terlihat
+   * pelanggan di daftar, sitemap, halaman paket, maupun `/build-pc?preset=`.
+   * Staff ber-izin `pc-prebuild` tetap bisa membuka halamannya sebagai
+   * pratinjau (lihat `visibility.ts`).
+   *
+   * Data tanpa bidang ini dibaca TAYANG — paket yang sudah tampil sebelum
+   * bidang ini ada tidak boleh tiba-tiba hilang. Paket BARU dibuat draf oleh
+   * panel admin, dan nilainya hanya diubah lewat `setPcPrebuildPresetPublished`
+   * (bukan lewat "Simpan" di editor — lihat `savePcPrebuildPreset`).
+   *
+   * Draf tidak membatalkan transaksi yang sudah berjalan: keranjang dan
+   * quotation yang sudah memuat paket ini tetap mendapat potongannya
+   * (keputusan 7 Desember 2026, docs/11-pc-prebuild.md §19).
+   */
+  published: boolean
+  /**
    * PC Gaming atau PC Office — menentukan di bagian mana paket tampil di
    * `/pc-prebuild`. Dipilih staff, tidak pernah ditebak (lihat `category.ts`).
    *
@@ -424,6 +443,9 @@ function toPreset(value: unknown, index: number): PcPrebuildPreset | null {
     summary: typeof preset.summary === "string" ? preset.summary : "",
     images,
     order: angkaSah(preset.order) ? preset.order : index,
+    // `!== false`, bukan `=== true`: data lama yang belum punya bidang ini
+    // sudah tayang ke pelanggan, dan harus tetap tayang.
+    published: preset.published !== false,
     ...(category ? { category } : {}),
     slots,
     ...(performanceDescription ? { performanceDescription } : {}),
@@ -465,6 +487,20 @@ export async function getPcPrebuildConfig(): Promise<PcPrebuildConfig> {
   )
 
   return parsePrebuildConfig(await fetcher())
+}
+
+/**
+ * Paket yang boleh dilihat PELANGGAN — yang tayang saja.
+ *
+ * Satu-satunya saringan draf untuk daftar publik (`/pc-prebuild`, sitemap,
+ * header). Halaman yang menyaring sendiri dengan caranya masing-masing cukup
+ * satu kali lupa untuk memperlihatkan paket setengah jadi.
+ *
+ * Checkout dan quotation SENGAJA tidak memakai ini: mereka membaca potongan
+ * paket yang sudah masuk keranjang, dan draf tidak membatalkannya.
+ */
+export function publishedPresets(config: PcPrebuildConfig): PcPrebuildPreset[] {
+  return config.presets.filter((preset) => preset.published)
 }
 
 /** Preset tunggal, atau `null` kalau id-nya tidak ada. */

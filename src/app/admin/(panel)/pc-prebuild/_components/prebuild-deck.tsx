@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 import {
   Briefcase,
+  Eye,
+  EyeOff,
   Gamepad2,
   ImageOff,
   Layers,
@@ -22,7 +24,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { PREBUILD_CATEGORIES, type PrebuildCategoryId } from "@/lib/pc-prebuild/category"
 import { formatRupiah } from "@/lib/utils"
 
-import { deletePcPrebuildPreset, setPcPrebuildEnabled } from "../actions"
+import { deletePcPrebuildPreset, setPcPrebuildEnabled, setPcPrebuildPresetPublished } from "../actions"
 
 /**
  * Ringkasan satu paket — bentuknya dideklarasikan di sini, bukan diimpor dari
@@ -31,6 +33,8 @@ import { deletePcPrebuildPreset, setPcPrebuildEnabled } from "../actions"
  */
 type KartuPreset = {
   id: string
+  /** `false` = draf: tersimpan, tapi tidak terlihat pelanggan. */
+  published: boolean
   name: string
   summary: string
   /** `null` = paket lama yang belum diberi kategori. */
@@ -67,6 +71,9 @@ export function PrebuildDeck({ presets, enabled, gameCount, stepCount }: Props) 
   const [pending, startTransition] = useTransition()
   const [hapusId, setHapusId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Per paket, bukan satu `pending` bersama: menekan sakelar satu kartu tidak
+  // boleh mengunci sakelar kartu lain maupun sakelar fitur di kepala halaman.
+  const [mengubahId, setMengubahId] = useState<string | null>(null)
 
   const akanDihapus = presets.find((p) => p.id === hapusId) ?? null
 
@@ -77,6 +84,20 @@ export function PrebuildDeck({ presets, enabled, gameCount, stepCount }: Props) 
       if (!hasil.success) setError("Sakelar gagal disimpan.")
       router.refresh()
     })
+  }
+
+  async function ubahTayang(id: string, published: boolean) {
+    setError(null)
+    setMengubahId(id)
+    try {
+      const hasil = await setPcPrebuildPresetPublished(id, published)
+      if (!hasil.success) setError(hasil.error ?? "Status paket gagal diubah.")
+      router.refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Status paket gagal diubah.")
+    } finally {
+      setMengubahId(null)
+    }
   }
 
   async function hapus(id: string) {
@@ -109,14 +130,16 @@ export function PrebuildDeck({ presets, enabled, gameCount, stepCount }: Props) 
               checked={enabled}
               onCheckedChange={ubahSakelar}
               disabled={pending}
-              aria-label="Tampilkan PC Prebuild ke pelanggan"
+              aria-label="Tampilkan halaman PC Prebuild ke pelanggan"
             />
             <span className="text-sm">
               <span className="block font-semibold leading-none">
-                {enabled ? "Tayang" : "Tidak tayang"}
+                {enabled ? "Halaman aktif" : "Halaman nonaktif"}
               </span>
+              {/* Dibedakan tegas dari sakelar Tayang/Draf di tiap kartu: yang
+                  ini menutup SELURUH fitur, yang di kartu hanya satu paket. */}
               <span className="mt-1 block text-xs text-muted-foreground">
-                {enabled ? "Terlihat pelanggan" : "Paket tetap tersimpan"}
+                {enabled ? "Paket bertanda Tayang terlihat pelanggan" : "Semua paket tersembunyi"}
               </span>
             </span>
           </label>
@@ -171,7 +194,13 @@ export function PrebuildDeck({ presets, enabled, gameCount, stepCount }: Props) 
           </Tooltip>
 
           {presets.map((preset) => (
-            <PresetCard key={preset.id} preset={preset} onDelete={() => setHapusId(preset.id)} />
+            <PresetCard
+              key={preset.id}
+              preset={preset}
+              busy={mengubahId === preset.id}
+              onTogglePublished={(published) => ubahTayang(preset.id, published)}
+              onDelete={() => setHapusId(preset.id)}
+            />
           ))}
 
           {/* Daftar game punya kartunya sendiri, bukan tab kedua di halaman ini.
@@ -202,7 +231,7 @@ export function PrebuildDeck({ presets, enabled, gameCount, stepCount }: Props) 
         open={hapusId !== null}
         onOpenChange={(open) => !open && setHapusId(null)}
         title={`Hapus paket "${akanDihapus?.name ?? ""}"?`}
-        description="Susunan komponen dan hasil analisisnya ikut hilang. Foto yang sudah diunggah tetap ada di penyimpanan. Kalau cuma ingin menyembunyikannya dari pelanggan, matikan sakelar Tayang — paketnya tetap tersimpan."
+        description="Susunan komponen dan hasil analisisnya ikut hilang. Foto yang sudah diunggah tetap ada di penyimpanan. Kalau cuma ingin menyembunyikannya dari pelanggan, jadikan Draf lewat sakelar di kartunya — paketnya tetap tersimpan."
         confirmLabel="Hapus paket"
         destructive
         onConfirm={() => hapus(hapusId ?? "")}
@@ -212,7 +241,17 @@ export function PrebuildDeck({ presets, enabled, gameCount, stepCount }: Props) 
 }
 
 /** Satu kartu paket. Dipisah supaya `PrebuildDeck` tetap terbaca sebagai tata letak. */
-function PresetCard({ preset, onDelete }: { preset: KartuPreset; onDelete: () => void }) {
+function PresetCard({
+  preset,
+  busy,
+  onTogglePublished,
+  onDelete,
+}: {
+  preset: KartuPreset
+  busy: boolean
+  onTogglePublished: (published: boolean) => void
+  onDelete: () => void
+}) {
   const bermasalah = preset.missingCount > 0 || preset.orphanStepCount > 0
 
   return (
@@ -235,7 +274,7 @@ function PresetCard({ preset, onDelete }: { preset: KartuPreset; onDelete: () =>
             alt=""
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-            className="object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+            className={`object-contain transition-transform duration-300 group-hover:scale-[1.03] ${preset.published ? "" : "opacity-50 grayscale"}`}
           />
         ) : (
           // Paket tanpa foto TIDAK menampilkan kotak abu-abu kosong. Ikon plus
@@ -248,6 +287,9 @@ function PresetCard({ preset, onDelete }: { preset: KartuPreset; onDelete: () =>
         )}
 
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+          {/* Draf paling depan: itu hal pertama yang perlu diketahui staff
+              tentang paket yang tidak terlihat pelanggan. */}
+          {!preset.published && <Chip tone="dark" icon={EyeOff} label="Draf" />}
           {/* Kategori di depan: paket tanpa kategori tampil di "Lainnya" di
               halaman pelanggan, dan itu harus kelihatan dari deck. */}
           {preset.category ? (
@@ -308,7 +350,25 @@ function PresetCard({ preset, onDelete }: { preset: KartuPreset; onDelete: () =>
           </p>
         )}
 
-        <div className="mt-auto flex items-end justify-between gap-2 border-t pt-3">
+        {/* z-20 supaya sakelar berada DI ATAS tautan yang menutupi kartu. */}
+        <label className="relative z-20 mt-auto flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2">
+          <span className="min-w-0 text-sm">
+            <span className="block font-semibold leading-none">
+              {preset.published ? "Tayang" : "Draf"}
+            </span>
+            <span className="mt-1 block truncate text-xs text-muted-foreground">
+              {preset.published ? "Terlihat pelanggan" : "Hanya terlihat staff"}
+            </span>
+          </span>
+          <Switch
+            checked={preset.published}
+            onCheckedChange={(v) => onTogglePublished(v === true)}
+            disabled={busy}
+            aria-label={`Tayangkan ${preset.name} ke pelanggan`}
+          />
+        </label>
+
+        <div className="flex items-end justify-between gap-2 border-t pt-3">
           <div className="min-w-0">
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Total</p>
             <p className="truncate text-lg font-extrabold text-sale-red">
@@ -318,6 +378,25 @@ function PresetCard({ preset, onDelete }: { preset: KartuPreset; onDelete: () =>
 
           {/* z-20 supaya tombol ini berada DI ATAS tautan yang menutupi kartu. */}
           <div className="relative z-20 flex shrink-0 items-center gap-1">
+            {/* Halaman pelanggan, dibuka di tab baru. Untuk paket draf ini
+                pratinjaunya — hanya staff yang bisa membukanya. */}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <a
+                    href={`/pc-prebuild/${encodeURIComponent(preset.id)}`}
+                    target="_blank"
+                    rel="noopener"
+                    aria-label={`Lihat halaman ${preset.name}`}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border transition-colors hover:border-brand-green hover:text-brand-green"
+                  />
+                }
+              >
+                <Eye className="h-4 w-4" />
+              </TooltipTrigger>
+              <TooltipContent>{preset.published ? "Lihat halaman paket" : "Pratinjau draf"}</TooltipContent>
+            </Tooltip>
+
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -359,6 +438,7 @@ const NADA_CHIP = {
   green: "bg-brand-green/90 text-primary-foreground",
   warning: "bg-warning/90 text-white",
   muted: "bg-background/85 text-muted-foreground backdrop-blur-sm",
+  dark: "bg-foreground/85 text-background",
 } as const
 
 function Chip({

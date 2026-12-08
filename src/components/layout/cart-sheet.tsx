@@ -3,16 +3,12 @@
 import { useCartStore, type CartItem } from "@/store/cart"
 import {
   groupCartItems,
-  groupDiscount,
-  groupNormalTotal,
-  groupTotal,
-  groupsTotal,
   isGroupBlocked,
-  type BundleDiscountOf,
   type CartGroup,
 } from "@/lib/cart/grouping"
 import { useCatalogPricing } from "@/features/checkout/hooks/use-catalog-pricing"
 import { UnavailableNotice } from "@/components/shared/price-change-notice"
+import { PricePending } from "@/components/shared/price-pending"
 import { formatRupiah } from "@/lib/utils"
 import { Trash2, Plus, Minus, ShoppingBag, ArrowRight, X, PackageOpen } from "lucide-react"
 import { ProductImage } from "@/components/ui/product-image"
@@ -61,11 +57,9 @@ export function CartSheet({ children }: { children: React.ReactNode }) {
   const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null)
 
   /**
-   * Harga di panel ini dulu SATU-SATUNYA total di situs yang tidak pernah
-   * dicocokkan ke katalog: ia menjumlahkan `item.price` dari localStorage,
-   * yang bisa berumur seminggu dan bisa disunting lewat devtools. Angkanya
-   * memang selalu bergerak saat kuantitas diubah — jadi ia tidak membeku
-   * seperti bug di `/cart` — tapi "bergerak" tidak sama dengan "benar".
+   * Keranjang tidak menyimpan harga (sejak 7 Desember 2026) — setiap angka di
+   * panel ini datang dari katalog lewat `pricer`, dan selama belum datang yang
+   * tampil placeholder, bukan angka dari localStorage.
    *
    * Dibaca saat panel DIBUKA, bukan saat halaman dimuat. Panel ini terpasang di
    * header setiap halaman; membacanya otomatis saat mount berarti satu kueri
@@ -73,15 +67,21 @@ export function CartSheet({ children }: { children: React.ReactNode }) {
    * Hostinger tidak akan bertahan lama (alasan yang sama dijelaskan panjang di
    * useBuilderCatalogPricing).
    */
-  const { pricing, loading: pricingLoading, refresh: refreshPricing } =
-    useCatalogPricing()
+  const {
+    pricing,
+    pricer,
+    loading: pricingLoading,
+    error: pricingError,
+    refresh: refreshPricing,
+  } = useCatalogPricing()
 
   /**
-   * Tanda isi keranjang saat katalog terakhir berhasil dibaca. Membuka panel
-   * berulang kali tanpa mengubah apa pun tidak perlu bertanya ulang ke
-   * database — isinya belum berubah, jawabannya pasti sama.
+   * Tanda isi keranjang dan waktunya saat katalog terakhir berhasil dibaca.
+   * Membuka panel berulang kali dalam semenit tanpa mengubah isinya tidak
+   * bertanya ulang ke database. Lewat semenit, panel bertanya lagi meski isinya
+   * sama — harga bisa saja sudah diubah staff sementara tab ini dibiarkan.
    */
-  const tandaTerakhirDibaca = useRef<string | null>(null)
+  const tandaTerakhirDibaca = useRef<{ tanda: string; pada: number } | null>(null)
 
   /**
    * Menutup panel begitu rute barunya benar-benar terpasang — BUKAN di dalam
@@ -126,27 +126,17 @@ export function CartSheet({ children }: { children: React.ReactNode }) {
   // sekilas, dan tidak ada yang menandai bahwa ketujuhnya satu rakitan.
   const groups = groupCartItems(items)
 
-  /** Harga satuan yang ditampilkan: katalog kalau sudah dibaca, keranjang kalau belum. */
-  const unitPriceOf = (item: CartItem) =>
-    pricing?.unitPriceByCartItemId[item.id] ?? item.price
-
-  const isUnavailable = (item: { id: string }) =>
-    pricing?.unavailableCartItemIds.includes(item.id) ?? false
-
-  const takTersedia = pricing?.unavailableCartItemIds ?? []
-
-  /** Potongan paket: menurut konfigurasi kalau sudah dibaca, yang tersimpan kalau belum. */
-  const discountOf: BundleDiscountOf = (group) =>
-    pricing?.bundleDiscountByKey[group.key] ?? group.discount
+  const isUnavailable = pricer.isUnavailable
+  const takTersedia = pricer.unavailableCartItemIds
 
   /**
    * Total mengikuti aturan yang sama dengan `/cart` dan `/checkout`:
-   * dijumlahkan dari kelompok yang BENAR-BENAR akan dibawa ke checkout, memakai
-   * `unitPriceOf` yang sama dengan yang tampil di tiap kartu. Lihat
-   * `groupsTotal` di lib/cart/grouping.ts.
+   * dijumlahkan dari kelompok yang BENAR-BENAR akan dibawa ke checkout.
+   * `undefined` selama satu baris pun belum dijawab katalog — lihat
+   * `createCartPricer` di lib/cart/grouping.ts.
    */
   const selectedGroups = groupCartItems(items.filter((i) => i.selected !== false))
-  const displayedTotal = groupsTotal(selectedGroups, unitPriceOf, takTersedia, discountOf)
+  const displayedTotal = pricer.groupsTotal(selectedGroups)
 
   const paketDitahan = selectedGroups.filter(
     (g) => g.kind === "bundle" && isGroupBlocked(g, takTersedia)
@@ -154,21 +144,6 @@ export function CartSheet({ children }: { children: React.ReactNode }) {
   const barangTakTersedia = selectedGroups.filter(
     (g) => g.kind === "item" && isUnavailable(g.item)
   )
-
-  /**
-   * Barang yang katalognya belum pernah ditanya soal dia — panel belum pernah
-   * dibuka sejak barang itu masuk, atau pembacaannya gagal. Angkanya masih dari
-   * localStorage, jadi disebutkan apa adanya.
-   */
-  const belumDiverifikasi =
-    pricing === null
-      ? items.filter((i) => i.selected !== false)
-      : items.filter(
-          (i) =>
-            i.selected !== false &&
-            pricing.unitPriceByCartItemId[i.id] === undefined &&
-            !pricing.unavailableCartItemIds.includes(i.id)
-        )
 
   /**
    * Keterangan barang/paket yang tidak ikut dihitung.
@@ -197,11 +172,18 @@ export function CartSheet({ children }: { children: React.ReactNode }) {
 
   const bacaKatalogKalauPerlu = async () => {
     if (items.length === 0) return
-    if (tandaKeranjang === tandaTerakhirDibaca.current) return
+    const terakhir = tandaTerakhirDibaca.current
+    if (
+      terakhir &&
+      terakhir.tanda === tandaKeranjang &&
+      Date.now() - terakhir.pada < 60_000
+    ) {
+      return
+    }
     const hasil = await refreshPricing()
     // Tanda hanya dicatat kalau pembacaannya BERHASIL, supaya kegagalan jaringan
     // masih bisa dicoba lagi dengan menutup dan membuka panel.
-    if (hasil) tandaTerakhirDibaca.current = tandaKeranjang
+    if (hasil) tandaTerakhirDibaca.current = { tanda: tandaKeranjang, pada: Date.now() }
   }
 
   const handleOpenChange = (open: boolean) => {
@@ -328,8 +310,9 @@ export function CartSheet({ children }: { children: React.ReactNode }) {
                     <BundleCard
                       key={group.key}
                       group={group}
-                      unitPriceOf={unitPriceOf}
-                      discountOf={discountOf}
+                      total={pricer.groupTotal(group)}
+                      normalTotal={pricer.groupNormalTotal(group)}
+                      discount={pricer.groupDiscount(group)}
                       blocked={isGroupBlocked(group, takTersedia)}
                       // Kunci konfirmasi diberi awalan supaya tidak pernah
                       // bertabrakan dengan id baris keranjang biasa.
@@ -343,7 +326,7 @@ export function CartSheet({ children }: { children: React.ReactNode }) {
                     <ItemCard
                       key={group.key}
                       item={group.item}
-                      unitPrice={unitPriceOf(group.item)}
+                      unitPrice={pricer.unitPriceOf(group.item)}
                       unavailable={isUnavailable(group.item)}
                       pending={pendingRemoveId === group.item.id}
                       onPending={setPendingRemoveId}
@@ -375,24 +358,36 @@ export function CartSheet({ children }: { children: React.ReactNode }) {
                   <span className="tabular-nums">({selectedCount})</span> item
                 </span>
                 <span className="text-lg font-extrabold tabular-nums text-sale-red sm:text-xl">
-                  {formatRupiah(displayedTotal)}
+                  {displayedTotal === undefined ? (
+                    <PricePending className="w-28" />
+                  ) : (
+                    formatRupiah(displayedTotal)
+                  )}
                 </span>
               </div>
 
-              {/* Satu baris keterangan saja — panel ini sempit, dan yang paling
-                  perlu diketahui adalah apakah angka di atas sudah dipastikan
-                  ke katalog atau belum. Rinciannya ada di /cart. */}
-              {pricingLoading ? (
+              {/* Satu baris keterangan saja — panel ini sempit. Rinciannya ada
+                  di /cart. Placeholder di atas sudah menandai "sedang dimuat",
+                  jadi catatan loading hanya untuk pembacaan ULANG, saat angka
+                  lama masih tampil. */}
+              {pricingError && !pricingLoading ? (
+                <p className="flex flex-wrap items-center gap-x-2 text-[11px] leading-tight text-sale-red">
+                  {pricingError}
+                  <button
+                    type="button"
+                    onClick={() => void bacaKatalogKalauPerlu()}
+                    className="cursor-pointer font-semibold underline underline-offset-2"
+                  >
+                    Coba lagi
+                  </button>
+                </p>
+              ) : pricingLoading && pricing !== null ? (
                 <p className="text-[11px] leading-tight text-muted-foreground">
                   Memeriksa harga terbaru…
                 </p>
               ) : catatanTakTersedia ? (
                 <p className="text-[11px] leading-tight text-sale-red">
                   {catatanTakTersedia}
-                </p>
-              ) : belumDiverifikasi.length > 0 ? (
-                <p className="text-[11px] leading-tight text-muted-foreground">
-                  Harga belum diverifikasi ke katalog.
                 </p>
               ) : pricing && pricing.changes.length > 0 ? (
                 <p className="text-[11px] leading-tight text-muted-foreground">
@@ -540,8 +535,8 @@ function ItemCard({
   onRemove,
 }: {
   item: CartItem
-  /** Harga satuan menurut katalog; harga keranjang selagi katalog belum dibaca. */
-  unitPrice: number
+  /** Harga satuan menurut katalog; `undefined` selama katalog belum menjawab. */
+  unitPrice: number | undefined
   unavailable: boolean
   pending: boolean
   onPending: (id: string | null) => void
@@ -587,7 +582,13 @@ function ItemCard({
             <span className="text-sm font-bold tabular-nums text-sale-red">
               {/* Barang yang sudah tidak terbit tidak punya harga untuk
                   ditampilkan — ia juga tidak ikut dihitung di total bawah. */}
-              {unavailable ? "—" : formatRupiah(unitPrice * item.quantity)}
+              {unavailable ? (
+                "—"
+              ) : unitPrice === undefined ? (
+                <PricePending />
+              ) : (
+                formatRupiah(unitPrice * item.quantity)
+              )}
             </span>
 
             {/* Target sentuh 32px: di bawah itu tombolnya sulit dikenai jempol
@@ -629,8 +630,9 @@ function ItemCard({
  */
 function BundleCard({
   group,
-  unitPriceOf,
-  discountOf,
+  total,
+  normalTotal,
+  discount,
   blocked,
   pending,
   onPending,
@@ -639,9 +641,11 @@ function BundleCard({
   onRemove,
 }: {
   group: Extract<CartGroup, { kind: "bundle" }>
-  /** Harga satuan katalog per komponen paket. */
-  unitPriceOf: (item: CartItem) => number
-  discountOf: BundleDiscountOf
+  /** Total paket setelah potongan; `undefined` selama katalog belum menjawab. */
+  total: number | undefined
+  /** Total sebelum potongan — hanya tampil saat ada potongan. */
+  normalTotal: number | undefined
+  discount: number | undefined
   /** Ada komponennya yang sudah tidak terbit — paketnya ditahan seluruhnya. */
   blocked: boolean
   pending: boolean
@@ -689,13 +693,13 @@ function BundleCard({
 
           <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2">
             <span className="flex flex-col">
-              {groupDiscount(group, unitPriceOf, discountOf) > 0 && (
+              {discount !== undefined && discount > 0 && normalTotal !== undefined && (
                 <span className="text-[11px] tabular-nums text-muted-foreground line-through">
-                  {formatRupiah(groupNormalTotal(group, unitPriceOf))}
+                  {formatRupiah(normalTotal)}
                 </span>
               )}
               <span className="text-sm font-bold tabular-nums text-sale-red">
-                {formatRupiah(groupTotal(group, unitPriceOf, discountOf))}
+                {total === undefined ? <PricePending /> : formatRupiah(total)}
               </span>
             </span>
 

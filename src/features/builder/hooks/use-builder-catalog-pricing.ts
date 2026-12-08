@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useOnTabReturn } from "@/hooks/use-on-tab-return";
 import { useNewBuilderStore, type BuilderSelection } from "@/store/new-builder";
 import { prepareBuildWhatsApp, type BuildLineInput } from "../actions-whatsapp";
 
@@ -19,9 +20,10 @@ import { prepareBuildWhatsApp, type BuildLineInput } from "../actions-whatsapp";
  * Keduanya tetap bermuara ke `priceCartFromCatalog` yang sama, jadi angka yang
  * tampil di keranjang dan di panel rakitan tidak akan pernah berbeda aturannya.
  *
- * Harga di `pc-builder-storage` (localStorage) bisa berumur berbulan-bulan dan
- * bisa disunting lewat devtools. Yang dikirim ke server hanya id, kuantitas,
- * dan label langkah. Lihat CLAUDE.md §2.7.
+ * Sejak 7 Desember 2026 `pc-builder-storage` (localStorage) tidak lagi
+ * menyimpan harga sama sekali — pilihan yang dipulihkan dari sana bertanda
+ * `unpriced`. Yang dikirim ke server hanya id, kuantitas, dan label langkah.
+ * Lihat CLAUDE.md §2.7 dan docs/05-data-fetching.md §45.
  */
 
 export type BuilderPricing = {
@@ -33,7 +35,10 @@ export type BuilderPricing = {
   regularUnitPriceByProductId: Record<number, number>;
   /** Id komponen yang sudah tidak terbit di katalog. */
   unavailableProductIds: number[];
-  /** Selisih terhadap harga yang tersimpan di store. */
+  /**
+   * Selisih terhadap angka yang sudah dilihat pelanggan di sesi ini: hasil
+   * pembacaan katalog sebelumnya, atau harga kartu saat komponen dipilih.
+   */
   changes: Array<{
     productId: number;
     name: string;
@@ -60,7 +65,10 @@ function toInput(
 }
 
 type Options = {
-  /** Baca katalog sekali saat komponen terpasang. */
+  /**
+   * Baca katalog sekali saat komponen terpasang, lalu lagi setiap kali
+   * pelanggan kembali ke tab ini (maks. sekali per menit).
+   */
   auto?: boolean;
 };
 
@@ -68,6 +76,9 @@ export function useBuilderCatalogPricing({ auto = false }: Options = {}) {
   const [pricing, setPricing] = useState<BuilderPricing | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /** Harga katalog terakhir per id produk — memori sesi saja, tidak disimpan. */
+  const lastSeenRef = useRef(new Map<number, number>());
 
   /**
    * State builder dibaca lewat `getState()` DI DALAM `refresh`, bukan lewat
@@ -95,19 +106,36 @@ export function useBuilderCatalogPricing({ auto = false }: Options = {}) {
     setError(null);
     try {
       const hasil = await prepareBuildWhatsApp(lines);
+      if (!hasil.ok && hasil.reason === "all-unavailable") {
+        // Jawaban yang sah: semua komponennya sudah tidak terbit. Dicatat
+        // begitu supaya tiap baris menampilkan "tidak tersedia", bukan
+        // placeholder yang menunggu selamanya.
+        const kosong: BuilderPricing = {
+          total: 0,
+          unitPriceByProductId: {},
+          regularUnitPriceByProductId: {},
+          unavailableProductIds: lines.map((l) => l.productId),
+          changes: [],
+          waUrl: "",
+        };
+        setPricing(kosong);
+        return kosong;
+      }
       if (!hasil.ok) {
         setError(
-          hasil.reason === "all-unavailable"
-            ? "Komponen yang dipilih sudah tidak tersedia."
-            : hasil.reason === "no-store"
-              ? "Nomor WhatsApp CS belum tersedia."
-              : "Belum ada komponen yang dipilih.",
+          hasil.reason === "no-store"
+            ? "Nomor WhatsApp CS belum tersedia."
+            : "Belum ada komponen yang dipilih.",
         );
         return null;
       }
 
-      // Selisih dihitung di sini, terhadap harga yang tersimpan di store —
-      // server tidak tahu angka mana yang sedang dilihat pelanggan.
+      // Selisih dihitung di sini — server tidak tahu angka mana yang sedang
+      // dilihat pelanggan. Pembandingnya angka katalog terakhir di sesi ini,
+      // atau harga kartu saat komponen dipilih. Pilihan `unpriced` (dipulihkan
+      // dari localStorage) belum pernah menampilkan angka apa pun, jadi tidak
+      // ada yang "berubah" baginya.
+      const lastSeen = lastSeenRef.current;
       const changes: BuilderPricing["changes"] = [];
       for (const step of steps) {
         const stepSels = selections[step.id];
@@ -115,9 +143,11 @@ export function useBuilderCatalogPricing({ auto = false }: Options = {}) {
         for (const sel of stepSels) {
           const id = Number(sel.product.id);
           const baru = hasil.unitPriceByProductId[id];
-          const lama = Number(sel.product.price);
           if (baru === undefined) continue;
-          if (!Number.isFinite(lama) || lama <= 0) continue;
+          const lama =
+            lastSeen.get(id) ?? (sel.product.unpriced ? undefined : Number(sel.product.price));
+          lastSeen.set(id, baru);
+          if (lama === undefined || !Number.isFinite(lama) || lama <= 0) continue;
           if (baru === lama) continue;
           changes.push({
             productId: id,
@@ -156,8 +186,8 @@ export function useBuilderCatalogPricing({ auto = false }: Options = {}) {
    * menyala, tidak ada jalan untuk memicunya lagi — termasuk saat pelanggan
    * mengganti komponen, yang justru paling sering terjadi di halaman ini.
    *
-   * Pembacaan ulang berikutnya HANYA lewat `refresh()` eksplisit, yaitu saat
-   * tombol Konsultasi ditekan.
+   * Pembacaan ulang berikutnya lewat `refresh()` eksplisit (tombol
+   * Konsultasi) dan saat pelanggan kembali ke tab ini — lihat di bawah.
    */
   const adaIsi = useNewBuilderStore(
     (s) => Object.values(s.selections).some((v) => Array.isArray(v) && v.length > 0),
@@ -168,6 +198,21 @@ export function useBuilderCatalogPricing({ auto = false }: Options = {}) {
     sudahJalan.current = true;
     void refresh();
   }, [auto, adaIsi, refresh]);
+
+  /**
+   * Kembali ke tab → baca ulang, paling sering sekali per menit. Tab rakitan
+   * sering dibiarkan terbuka berjam-jam sambil membandingkan harga di tempat
+   * lain; tanpa ini angkanya tetap angka pagi hari. Sengaja bukan polling —
+   * lihat `useOnTabReturn`.
+   */
+  useOnTabReturn(
+    useCallback(() => {
+      if (!auto) return;
+      const { selections } = useNewBuilderStore.getState();
+      const ada = Object.values(selections).some((v) => Array.isArray(v) && v.length > 0);
+      if (ada) void refresh();
+    }, [auto, refresh]),
+  );
 
   return { pricing, loading, error, refresh };
 }

@@ -128,7 +128,6 @@ Hallo Saya ingin menanyakan soal Product ${product.name} dengan harga ${formatRu
         id: product.id,
         productId: Number(product.id),
         name: product.name,
-        price: product.price,
         quantity: 1,
         image: product.image_url ?? undefined,
       });

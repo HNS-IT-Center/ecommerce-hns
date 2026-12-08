@@ -16,6 +16,12 @@ import type {
 import { tautkanKode } from "@/lib/api/accurate/price-table";
 import { decodeHtmlEntities } from "@/lib/utils/html";
 import { normalizeAttributeName } from "@/lib/utils/attribute-name";
+import {
+  distinctVariationValues,
+  orderVariationValues,
+  parseVariationValueOrder,
+  variationValueOrderKey,
+} from "@/lib/utils/variation-value-order";
 import { CategoryOperationError } from "./categories";
 import { ACTIVE_PRODUCT_STATUSES, parentFlagWhere } from "./product-health";
 
@@ -1613,6 +1619,7 @@ async function syncProductVariations(
   variationAttributes: string[],
   variations: NonNullable<ProductInput["variations"]>,
   origin?: VariationOrigin,
+  valueOrderRaw?: unknown,
 ): Promise<void> {
   // Dipetakan lewat `wooId`, BUKAN id database.
   //
@@ -1776,16 +1783,20 @@ async function syncProductVariations(
   });
   let parentPosition = (lastPosition._max.position ?? -1) + 1;
 
+  // Urutan pilihan yang diatur staff (drag & drop di editor varian). Tanpa
+  // kiriman ini urutannya = kemunculan pertama di daftar varian, perilaku lama.
+  // Disaring di sini karena body API tidak divalidasi skema mana pun.
+  const valueOrder = parseVariationValueOrder(valueOrderRaw);
+
   for (const attributeName of variationAttributes) {
     const attribute = attributeByName.get(attributeName);
     if (!attribute) continue;
 
-    const seen = new Set<string>();
-    for (const variation of variations) {
-      const value = variation.attributes[attributeName]?.trim();
-      if (!value || seen.has(value.toLowerCase())) continue;
-      seen.add(value.toLowerCase());
-
+    const values = orderVariationValues(
+      distinctVariationValues(variations, attributeName),
+      valueOrder[variationValueOrderKey(attributeName)],
+    );
+    for (const value of values) {
       const valueId = await resolveAttributeValueId(tx, attribute.id, value);
       await tx.productAttribute.create({
         data: { productId: parent.id, attributeId: attribute.id, valueId, position: parentPosition++ },
@@ -1950,6 +1961,7 @@ export async function createProduct(
         input.variation_attributes ?? [],
         input.variations ?? [],
         options.source ? { source: options.source } : undefined,
+        input.variation_value_order,
       );
       await syncVariableParentPrice(tx, product.id);
     }
@@ -2163,6 +2175,8 @@ export async function updateProduct(
         { id: product.id, name: product.name, status: nextStatus },
         input.variation_attributes ?? [],
         input.variations,
+        undefined,
+        input.variation_value_order,
       );
     }
 

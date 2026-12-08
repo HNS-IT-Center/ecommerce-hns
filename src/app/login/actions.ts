@@ -16,6 +16,12 @@ import { createVerificationToken, consumeVerificationToken } from "@/lib/auth/ve
 import { sendEmail } from "@/lib/email/send"
 import { resolvePublicUrl } from "@/lib/utils/public-link"
 import { checkRateLimit, clientIpFrom } from "@/lib/auth/registration-rate-limit"
+import {
+  checkLoginThrottle,
+  clearLoginFailures,
+  loginThrottleMessage,
+  recordLoginFailure,
+} from "@/lib/auth/login-throttle"
 import { sanitizeNextPath } from "@/lib/auth/safe-redirect"
 import { getPrisma } from "@/lib/prisma/client"
 import { env } from "@/config/env"
@@ -51,6 +57,12 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     return { error: "Email/username dan password wajib diisi." }
   }
 
+  // Penahan brute force — diperiksa SEBELUM akun dicari dan password
+  // diverifikasi, untuk akun yang ada maupun tidak (lib/auth/login-throttle.ts).
+  const ip = clientIpFrom(await headers())
+  const izinCoba = await checkLoginThrottle(identifier, ip)
+  if (!izinCoba.ok) return { error: loginThrottleMessage(izinCoba.retryAfterMinutes) }
+
   const user = await findUserByIdentifier(identifier)
 
   // Tetap verifikasi walau akun tak ada / tanpa password (Google-only), dengan
@@ -58,7 +70,14 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const hash = user?.passwordHash ?? "0".repeat(32) + ":" + "0".repeat(128)
   const cocok = await verifyPasswordUser(password, hash)
 
-  if (!user || !user.passwordHash || !cocok) return { error: GAGAL }
+  if (!user || !user.passwordHash || !cocok) {
+    await recordLoginFailure(identifier, ip)
+    return { error: GAGAL }
+  }
+
+  // Password terbukti benar. Dibersihkan di sini, SEBELUM cabang "belum
+  // verifikasi": yang ditahan modul ini tebakan password, dan ini bukan tebakan.
+  await clearLoginFailures(identifier)
 
   /**
    * Tujuan ditentukan PERAN — kecuali untuk MASTER, yang selalu ke panel.

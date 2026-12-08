@@ -206,6 +206,28 @@ mencoba angka lain, lakukan dengan satu deploy percobaan dan baca log-nya.
 
 ---
 
+### Header yang ditambahkan Hostinger (7 Desember 2026)
+
+Respons produksi membawa header yang menyebut hosting-nya:
+
+```
+platform: hostinger
+panel: hpanel
+Server: hcdn
+x-hcdn-request-id / x-hcdn-cache-status / x-hcdn-upstream-rt
+```
+
+Semuanya ditambahkan **CDN Hostinger (hcdn) setelah respons keluar dari
+aplikasi** — tidak ada di kode, dan `next.config.ts` tidak bisa menghapusnya.
+Yang berasal dari aplikasi hanya `X-Powered-By: Next.js`, dan itu sudah
+dimatikan (`poweredByHeader: false`).
+
+Kalau header Hostinger harus hilang, jalannya di luar repo: mematikan CDN di
+hPanel (periksa ulang dengan `curl -sI https://hnsitcenter.id/` apakah
+`platform`/`panel` ikut hilang), atau menaruh proxy lain di depan yang bisa
+membuang header respons. Nilai keamanannya kecil — nama hosting juga terbaca
+dari IP dan DNS — jadi ini soal kerapian, bukan pengganti pengamanan login.
+
 ### Migrasi ikut berjalan saat build (31 Agustus 2026)
 
 `npm run build` sekarang berbunyi **`prisma migrate deploy && next build`**.

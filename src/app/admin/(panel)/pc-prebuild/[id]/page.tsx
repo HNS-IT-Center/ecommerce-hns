@@ -53,6 +53,9 @@ export default async function PrebuildEditorPage({
     summary: "",
     images: [],
     order: config.presets.length,
+    // Paket baru selalu draf sampai staff menayangkannya — setengah jadi
+    // tidak boleh terlihat pelanggan (docs/11-pc-prebuild.md §19).
+    published: false,
     slots: [],
   }
 

@@ -1,20 +1,39 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useOnTabReturn } from "@/hooks/use-on-tab-return";
+import { createCartPricer, type CartPricer } from "@/lib/cart/grouping";
 import { useCartStore, type CartItem } from "@/store/cart";
-import { prepareCheckoutWhatsApp } from "../actions";
+import { prepareCheckoutWhatsApp, type PrepareCheckoutResult } from "../actions";
 
 /**
- * Membaca harga keranjang dari katalog dan melaporkan apa yang berubah.
+ * Harga keranjang dari katalog — SATU-SATUNYA sumber angka rupiah di panel
+ * keranjang, `/cart`, dan `/checkout`.
  *
- * Dipakai bersama oleh `/cart` (otomatis saat halaman dibuka) dan `/checkout`
- * (saat tombol ditekan). Logikanya satu tempat supaya dua halaman tidak pernah
- * menampilkan angka yang berbeda untuk hal yang sama.
+ * Sejak 7 Desember 2026 keranjang tidak menyimpan harga sama sekali (lihat
+ * `store/cart.ts`). Hook ini yang mengisinya, dan `pricer` yang menerjemahkan
+ * hasilnya untuk tampilan — termasuk keadaan "belum diketahui" yang digambar
+ * sebagai placeholder, bukan diganti angka lain.
  *
- * Harga di keranjang berasal dari localStorage — ia bisa berumur seminggu, dan
- * bisa disunting siapa saja lewat devtools. Yang dikirim ke server hanya id dan
- * kuantitas; lihat `lib/api/woocommerce/cart-pricing.ts` dan CLAUDE.md §2.7.
+ * ## Kapan server ditanya
+ *
+ * | Saat | Kenapa |
+ * |---|---|
+ * | halaman dibuka (`auto`) | angka pertama |
+ * | ada barang yang belum pernah ditanya (`auto`) | barang baru masuk setelah pembacaan terakhir — tanpa ini ia menunggu selamanya |
+ * | kembali ke tab, maks. sekali per menit (`auto`) | tab yang dibiarkan terbuka tidak terus menampilkan harga lama |
+ * | `refresh()` eksplisit | panel keranjang dibuka, tombol WhatsApp |
+ *
+ * Mengubah KUANTITAS tidak memicu apa pun: harga satuan tidak berubah karenanya,
+ * dan satu kueri per tekanan tombol akan menghabiskan kuota koneksi Hostinger
+ * (500/jam).
+ *
+ * ## "Harga berubah" dibandingkan dengan apa
+ *
+ * Dengan angka server TERAKHIR yang sudah dilihat pelanggan di sesi ini
+ * (`lastSeenRef`, hanya di memori). Bukan lagi dengan angka di localStorage —
+ * angka itu sudah tidak ada, dan memang tidak pernah bisa dipercaya.
  */
 
 export type CatalogPricing = {
@@ -25,7 +44,7 @@ export type CatalogPricing = {
   unavailableCartItemIds: string[];
   /** Potongan paket PC Prebuild per paket menurut konfigurasi, dikunci `bundle.key`. */
   bundleDiscountByKey: Record<string, number>;
-  /** Selisih terhadap harga yang tersimpan di keranjang. */
+  /** Selisih terhadap angka server yang terakhir dilihat di sesi ini. */
   changes: Array<{
     cartItemId: string;
     name: string;
@@ -36,29 +55,42 @@ export type CatalogPricing = {
   summarised: boolean;
 };
 
-function toInput(items: CartItem[]) {
-  return items.map((i) => ({
-    cartItemId: i.id,
-    productId: i.productId,
-    quantity: i.quantity,
-    displayedUnitPrice: i.price,
-    displayedName: i.variationLabel ? `${i.name} (${i.variationLabel})` : i.name,
-    // Keterangan paket ikut dikirim supaya pesan ke CS menulis rakitan sebagai
-    // satu blok bernama. Ia tidak menyentuh harga sama sekali — harga tetap
-    // dibaca ulang per produk di server.
-    ...(i.bundle
-      ? {
-          bundleKey: i.bundle.key,
-          bundlePresetId: i.bundle.presetId,
-          bundleName: i.bundle.name,
-          bundleQuantity: i.bundle.quantity,
-        }
-      : {}),
-  }));
+/**
+ * Bentuk baris yang dikirim ke server. `displayedUnitPrice` diisi angka server
+ * terakhir yang sudah tampil — hanya untuk mendeteksi perubahan, tidak pernah
+ * untuk menghitung (`prepareCheckoutWhatsApp`). Belum pernah tampil = tidak
+ * dikirim.
+ */
+export function toCheckoutInput(items: CartItem[], lastSeen?: Map<string, number>) {
+  return items.map((i) => {
+    const terlihat = lastSeen?.get(i.id);
+    return {
+      cartItemId: i.id,
+      productId: i.productId,
+      quantity: i.quantity,
+      ...(terlihat !== undefined ? { displayedUnitPrice: terlihat } : {}),
+      displayedName: i.variationLabel ? `${i.name} (${i.variationLabel})` : i.name,
+      // Keterangan paket ikut dikirim supaya pesan ke CS menulis rakitan sebagai
+      // satu blok bernama. Ia tidak menyentuh harga sama sekali — harga tetap
+      // dibaca ulang per produk di server.
+      ...(i.bundle
+        ? {
+            bundleKey: i.bundle.key,
+            bundlePresetId: i.bundle.presetId,
+            bundleName: i.bundle.name,
+            bundleQuantity: i.bundle.quantity,
+          }
+        : {}),
+    };
+  });
 }
 
 type Options = {
-  /** Baca katalog sekali saat komponen terpasang. */
+  /**
+   * Baca otomatis: saat terpasang, saat ada barang yang belum pernah ditanya,
+   * dan saat kembali ke tab. Panel keranjang di header TIDAK memakainya — ia
+   * terpasang di setiap halaman, jadi ia membaca saat panelnya dibuka.
+   */
   auto?: boolean;
   /** Batasi ke barang tertentu; default seluruh isi keranjang. */
   filter?: (item: CartItem) => boolean;
@@ -84,6 +116,40 @@ export function useCatalogPricing({ auto = false, filter }: Options = {}) {
     targetRef.current = target;
   });
 
+  /** Angka server terakhir per baris keranjang — memori sesi saja, tidak disimpan. */
+  const lastSeenRef = useRef(new Map<string, number>());
+
+  /** Terima hasil pembacaan katalog, dari `refresh` maupun dari tombol WhatsApp. */
+  const adopt = useCallback(
+    (hasil: Extract<PrepareCheckoutResult, { ok: true }>, current: CartItem[]): CatalogPricing => {
+      const lastSeen = lastSeenRef.current;
+      const changes: CatalogPricing["changes"] = [];
+      for (const item of current) {
+        const baru = hasil.unitPriceByCartItemId[item.id];
+        if (baru === undefined) continue;
+        const lama = lastSeen.get(item.id);
+        if (lama !== undefined && lama !== baru) {
+          changes.push({ cartItemId: item.id, name: item.name, oldUnitPrice: lama, newUnitPrice: baru });
+        }
+        lastSeen.set(item.id, baru);
+      }
+
+      const hasilPricing: CatalogPricing = {
+        total: hasil.total,
+        unitPriceByCartItemId: hasil.unitPriceByCartItemId,
+        unavailableCartItemIds: hasil.unavailableCartItemIds,
+        bundleDiscountByKey: hasil.bundleDiscountByKey,
+        changes,
+        waUrl: hasil.waUrl,
+        summarised: hasil.summarised,
+      };
+      setPricing(hasilPricing);
+      setError(null);
+      return hasilPricing;
+    },
+    [],
+  );
+
   const refresh = useCallback(async (): Promise<CatalogPricing | null> => {
     const current = targetRef.current;
     if (current.length === 0) {
@@ -94,65 +160,77 @@ export function useCatalogPricing({ auto = false, filter }: Options = {}) {
     setLoading(true);
     setError(null);
     try {
-      const hasil = await prepareCheckoutWhatsApp(toInput(current));
+      const hasil = await prepareCheckoutWhatsApp(toCheckoutInput(current, lastSeenRef.current));
+      if (!hasil.ok && hasil.reason === "all-unavailable") {
+        // Jawaban yang sah, bukan kegagalan: SEMUA barangnya sudah tidak
+        // terbit. Dicatat begitu supaya tiap baris menampilkan "tidak
+        // tersedia" — tanpa ini harganya menunggu sebagai placeholder
+        // selamanya, karena keranjang tidak lagi menyimpan angka cadangan.
+        const kosong: CatalogPricing = {
+          total: 0,
+          unitPriceByCartItemId: {},
+          unavailableCartItemIds: current.map((i) => i.id),
+          bundleDiscountByKey: {},
+          changes: [],
+          waUrl: "",
+          summarised: false,
+        };
+        setPricing(kosong);
+        return kosong;
+      }
       if (!hasil.ok) {
         setError(
-          hasil.reason === "all-unavailable"
-            ? "Barang di keranjang sudah tidak tersedia."
-            : hasil.reason === "no-store"
-              ? "Nomor WhatsApp CS belum tersedia."
-              : "Keranjang kosong.",
+          hasil.reason === "no-store" ? "Nomor WhatsApp CS belum tersedia." : "Keranjang kosong.",
         );
         return null;
       }
-
-      // Selisih dihitung ulang di sini terhadap `unitPriceByCartItemId`, bukan
-      // memakai `changes` dari server: yang itu dikunci nama, dan dua varian
-      // dari produk yang sama bisa bernama mirip. Id baris keranjang unik.
-      const hasilPricing: CatalogPricing = {
-        total: hasil.total,
-        unitPriceByCartItemId: hasil.unitPriceByCartItemId,
-        unavailableCartItemIds: hasil.unavailableCartItemIds,
-        bundleDiscountByKey: hasil.bundleDiscountByKey,
-        changes: current
-          .filter((i) => {
-            const baru = hasil.unitPriceByCartItemId[i.id];
-            return baru !== undefined && baru !== i.price;
-          })
-          .map((i) => ({
-            cartItemId: i.id,
-            name: i.name,
-            oldUnitPrice: i.price,
-            newUnitPrice: hasil.unitPriceByCartItemId[i.id],
-          })),
-        waUrl: hasil.waUrl,
-        summarised: hasil.summarised,
-      };
-
-      setPricing(hasilPricing);
-      return hasilPricing;
+      return adopt(hasil, current);
     } catch {
-      setError("Gagal memeriksa harga. Coba muat ulang halaman.");
+      setError("Gagal memuat harga. Periksa koneksi lalu coba lagi.");
       return null;
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [adopt]);
 
   /**
-   * Sekali saat terpasang, bukan setiap kali isi keranjang berubah.
+   * Barang yang belum pernah ditanya — dikunci daftar id-nya, bukan isinya.
    *
-   * Kalau ikut setiap perubahan, menekan tombol tambah/kurang akan memicu satu
-   * kueri per tekanan — dan kuota koneksi Hostinger 500/jam bukan angka yang
-   * bisa diabaikan.
+   * Satu daftar yang sama hanya dicoba SEKALI secara otomatis
+   * (`kunciTerakhirDicoba`). Pembacaan yang gagal tidak diulang tanpa henti —
+   * pelanggan memakai tombol "Coba lagi" di tampilan, atau kembali ke tab.
+   * Barang yang masuk SELAGI pembacaan berjalan mengubah daftarnya, jadi ia
+   * tetap ditanya begitu pembacaan itu selesai.
    */
-  const sudahJalan = useRef(false);
-  const adaIsi = target.length > 0;
-  useEffect(() => {
-    if (!auto || sudahJalan.current || !adaIsi) return;
-    sudahJalan.current = true;
-    void refresh();
-  }, [auto, adaIsi, refresh]);
+  const kunciTerakhirDicoba = useRef<string | null>(null);
+  const belumDitanya = target
+    .filter(
+      (i) =>
+        pricing === null ||
+        (pricing.unitPriceByCartItemId[i.id] === undefined &&
+          !pricing.unavailableCartItemIds.includes(i.id)),
+    )
+    .map((i) => i.id)
+    .sort()
+    .join("|");
 
-  return { pricing, loading, error, refresh };
+  useEffect(() => {
+    if (!auto || !belumDitanya || loading) return;
+    if (kunciTerakhirDicoba.current === belumDitanya) return;
+    kunciTerakhirDicoba.current = belumDitanya;
+    void refresh();
+  }, [auto, belumDitanya, loading, refresh]);
+
+  useOnTabReturn(
+    useCallback(() => {
+      if (auto && targetRef.current.length > 0) void refresh();
+    }, [auto, refresh]),
+  );
+
+  const pricer: CartPricer = useMemo(() => createCartPricer(pricing), [pricing]);
+
+  /** Angka server terakhir yang sudah tampil — untuk tombol WhatsApp. */
+  const lastSeen = useCallback(() => lastSeenRef.current, []);
+
+  return { pricing, pricer, loading, error, refresh, adopt, lastSeen };
 }

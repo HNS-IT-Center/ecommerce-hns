@@ -25,7 +25,7 @@ export default async function AdminProdukBaruPage({ searchParams }: Props) {
   return (
     <div className="mx-auto max-w-6xl pb-12">
       <AdminBackLink href={listHref(returnQuery)}>Kembali ke daftar produk</AdminBackLink>
-      <h1 className="text-2xl font-bold">Tambah Produk Baru</h1>
+      <h1 className="text-xl font-bold tracking-tight md:text-2xl">Tambah Produk Baru</h1>
       <div className="mt-6">
         <ProdukForm
           categories={categories}

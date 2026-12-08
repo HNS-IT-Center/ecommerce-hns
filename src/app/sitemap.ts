@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { getProductsForSitemap } from "@/lib/api/woocommerce/products";
 import { getCategories } from "@/lib/api/woocommerce/categories";
-import { getPcPrebuildConfig } from "@/lib/pc-prebuild/config";
+import { getPcPrebuildConfig, publishedPresets } from "@/lib/pc-prebuild/config";
 import { getPolicyPages } from "@/lib/api/policy";
 import { getLivePromos } from "@/lib/api/promos";
 import { resolveSiteUrl } from "@/lib/utils/site-url";
@@ -203,7 +203,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           changeFrequency: "weekly" as const,
           priority: 0.9,
         },
-        ...prebuild.presets.map((preset) => ({
+        // Draf tidak diumumkan: alamatnya 404 bagi Googlebot (docs/11 §19).
+        ...publishedPresets(prebuild).map((preset) => ({
           url: `${baseUrl}/pc-prebuild/${encodeURIComponent(preset.id)}`,
           lastModified: now,
           changeFrequency: "weekly" as const,

@@ -60,6 +60,17 @@ export type BuilderProduct = {
    * ada di halaman grid yang sedang terbuka.
    */
   variations?: BuilderVariation[]
+  /**
+   * Harga di objek ini BELUM dibaca di sesi ini — objeknya dipulihkan dari
+   * localStorage, yang sejak 7 Desember 2026 tidak lagi menyimpan harga
+   * (lihat `partialize` di bawah). `price` dkk. bernilai 0 selama penanda ini
+   * ada, dan tampilan wajib menggambar placeholder, BUKAN angka nol itu.
+   *
+   * Hilang begitu produknya dibaca ulang dari server
+   * (`refreshUnpricedProducts`), atau tidak pernah ada pada produk yang dipilih
+   * di sesi ini — angka itu baru saja diambil dari katalog.
+   */
+  unpriced?: true
 }
 
 export type BuilderSelection = {
@@ -152,7 +163,57 @@ interface NewBuilderState {
    * pemeriksaan itu saat pertama disusun, jadi tidak diulang di sini.
    */
   hydrateSelections: (selections: Record<string, BuilderSelection[]>) => void
+  /**
+   * Ganti objek produk pilihan yang masih `unpriced` dengan hasil baca server
+   * terbaru, dicocokkan lewat id. Kuantitas dan langkahnya tidak disentuh.
+   * Pilihan yang sudah berharga dibiarkan — ia mungkin baru saja diganti
+   * pelanggan selagi pembacaannya berjalan.
+   */
+  refreshUnpricedProducts: (fresh: BuilderProduct[]) => void
   reset: () => void
+}
+
+/**
+ * Salinan produk tanpa angka harga apa pun, untuk ditulis ke localStorage.
+ *
+ * Rakitan mengendap di browser berhari-hari, dan angka di sana bisa basi atau
+ * disunting lewat devtools. Yang disimpan cukup identitasnya (id, nama,
+ * gambar, atribut, varian); harganya selalu dibaca ulang dari server saat
+ * halaman dibuka. Lihat docs/05-data-fetching.md §45.
+ */
+function tanpaHarga(product: BuilderProduct): BuilderProduct {
+  // Dibongkar supaya `regularPrice`/`salePrice` benar-benar tidak ikut tertulis.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { regularPrice, salePrice, ...sisa } = product
+  return {
+    ...sisa,
+    price: 0,
+    unpriced: true,
+    ...(product.variations
+      ? {
+          variations: product.variations.map((v) => ({
+            ...v,
+            price: 0,
+            regularPrice: 0,
+            salePrice: 0,
+          })),
+        }
+      : {}),
+  }
+}
+
+function selectionsTanpaHarga(
+  selections: unknown
+): Record<string, BuilderSelection[]> {
+  if (!selections || typeof selections !== "object") return {}
+  const hasil: Record<string, BuilderSelection[]> = {}
+  for (const [stepId, sels] of Object.entries(selections as Record<string, unknown>)) {
+    if (!Array.isArray(sels)) continue
+    hasil[stepId] = (sels as BuilderSelection[])
+      .filter((sel) => sel && typeof sel === "object" && sel.product)
+      .map((sel) => ({ ...sel, product: tanpaHarga(sel.product) }))
+  }
+  return hasil
 }
 
 export const useNewBuilderStore = create<NewBuilderState>()(
@@ -289,6 +350,23 @@ export const useNewBuilderStore = create<NewBuilderState>()(
 
   clearSelections: () => set({ selections: {} }),
 
+  refreshUnpricedProducts: (fresh) => {
+    if (fresh.length === 0) return
+    const byId = new Map(fresh.map((p) => [Number(p.id), p]))
+    set((state) => {
+      const selections: Record<string, BuilderSelection[]> = {}
+      for (const [stepId, sels] of Object.entries(state.selections)) {
+        selections[stepId] = Array.isArray(sels)
+          ? sels.map((sel) => {
+              const baru = sel.product.unpriced ? byId.get(Number(sel.product.id)) : undefined
+              return baru ? { ...sel, product: baru } : sel
+            })
+          : sels
+      }
+      return { selections }
+    })
+  },
+
   hydrateSelections: (selections) => {
     set((state) => ({
       selections,
@@ -306,8 +384,21 @@ export const useNewBuilderStore = create<NewBuilderState>()(
     }),
     {
       name: "pc-builder-storage",
-      version: 1, // Bump version to clear old (incompatible) state
-      partialize: (state) => ({ selections: state.selections, budget: state.budget }),
+      // v2 (7 Des 2026): harga tidak lagi ikut disimpan. Isi v1 yang masih
+      // membawa harga dibersihkan lewat `migrate`, bukan dibuang — rakitan
+      // pelanggan tetap utuh, hanya angkanya yang dibaca ulang.
+      version: 2,
+      migrate: (persisted) => {
+        const lama = (persisted ?? {}) as { selections?: unknown; budget?: unknown }
+        return {
+          selections: selectionsTanpaHarga(lama.selections),
+          budget: typeof lama.budget === "string" ? lama.budget : "",
+        }
+      },
+      partialize: (state) => ({
+        selections: selectionsTanpaHarga(state.selections),
+        budget: state.budget,
+      }),
     }
   )
 )

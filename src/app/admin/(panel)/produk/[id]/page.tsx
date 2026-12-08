@@ -11,6 +11,7 @@ import {
 } from "@/lib/api/woocommerce/products"
 import { getAllCategories } from "@/lib/api/woocommerce/categories"
 import { getBrands } from "@/lib/api/woocommerce/brands"
+import { variationValueOrderKey } from "@/lib/utils/variation-value-order"
 import { ProdukForm } from "../produk-form"
 import { BACK_PARAM, listHref, sanitizeListQuery } from "../list-url"
 
@@ -78,6 +79,14 @@ export default async function AdminProdukEditPage({ params, searchParams }: Prop
     }
   }
 
+  // Urutan pilihan yang SEKARANG tersimpan di induk (`position`), supaya
+  // editor membuka daftar seret dengan urutan yang sama dengan halaman produk —
+  // bukan urutan baris varian, yang bisa berbeda (mis. hasil import CSV).
+  const variationValueOrder: Record<string, string[]> = {}
+  for (const attr of product.attributes ?? []) {
+    if (attr.variation) variationValueOrder[variationValueOrderKey(attr.name)] = attr.options
+  }
+
   const variationAttributeKeys = new Set(
     variationAttributes.map((name) => name.trim().toLowerCase()),
   )
@@ -91,7 +100,7 @@ export default async function AdminProdukEditPage({ params, searchParams }: Prop
   return (
     <div className="mx-auto max-w-6xl pb-12">
       <AdminBackLink href={listHref(returnQuery)}>Kembali ke daftar produk</AdminBackLink>
-      <h1 className="text-2xl font-bold">Edit Produk — {product.name}</h1>
+      <h1 className="text-xl font-bold tracking-tight md:text-2xl">Edit Produk — {product.name}</h1>
       {dataAccurate.length > 0 && (
         <div className="mt-4">
           <AccurateStockCard rows={dataAccurate} bolehLihatModal={bolehLihatModal} />
@@ -114,6 +123,7 @@ export default async function AdminProdukEditPage({ params, searchParams }: Prop
             sku: product.sku,
             type: isVariable ? "variable" : "simple",
             variationAttributes,
+            variationValueOrder,
             variations: variations.map((variation) => ({
               id: variation.id,
               attributes: Object.fromEntries(

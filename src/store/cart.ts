@@ -29,16 +29,8 @@ export type CartBundleRef = {
   unitQuantity: number
   /** Jumlah paket. Sama di semua baris milik paket yang sama. */
   quantity: number
-  /**
-   * Potongan paket (Rp per paket) yang TAMPIL saat paket dimasukkan. Sama di
-   * semua baris milik paket yang sama.
-   *
-   * Sama kedudukannya dengan `CartItem.price`: angka tampilan sampai katalog
-   * dibaca ulang. Yang berlaku saat memesan dibaca server dari konfigurasi
-   * paket (`prepareCheckoutWhatsApp` → `bundleDiscountByKey`), jadi menyunting
-   * angka ini lewat devtools tidak mengubah apa pun yang diterima CS.
-   */
-  discount?: number
+  // TIDAK ada `discount` di sini lagi — potongan paket selalu dibaca dari
+  // server (`bundleDiscountByKey`). Lihat catatan `CartItem` di bawah.
 }
 
 export interface CartItem {
@@ -56,7 +48,15 @@ export interface CartItem {
   id: string
   productId: number
   name: string
-  price: number
+  // TIDAK ADA `price`, dan itu disengaja (7 Desember 2026).
+  //
+  // Dulu harga ikut tersimpan di localStorage dan tampil sebagai angka awal
+  // sebelum katalog menjawab — angka yang bisa berumur seminggu dan bisa
+  // disunting siapa saja lewat devtools, lalu tetap tampil setelah halaman
+  // dimuat ulang. Server memang tidak pernah memakainya untuk menghitung, tapi
+  // pelanggan melihatnya. Sekarang setiap angka rupiah di keranjang datang dari
+  // server lewat `useCatalogPricing` → `createCartPricer`, dan selama belum
+  // datang yang tampil placeholder. Jangan menambahkannya kembali.
   image?: string
   quantity: number
   sku?: string
@@ -72,11 +72,9 @@ interface CartState {
   removeItem: (id: string) => void
   updateQuantity: (id: string, quantity: number) => void
   clearCart: () => void
-  getTotalPrice: () => number
   getTotalItems: () => number
   toggleSelect: (id: string) => void
   toggleSelectAll: (selected: boolean) => void
-  getSelectedTotalPrice: () => number
   /**
    * Memasukkan satu paket PC Prebuild sebagai satu kesatuan.
    *
@@ -101,6 +99,30 @@ interface CartState {
  * memang lewat CS, bukan lewat keranjang.
  */
 const MAX_BUNDLE_QUANTITY = 10
+
+/**
+ * Buang semua angka rupiah dari baris keranjang sebelum disimpan/sesudah
+ * dimuat. Bentuk lain yang tidak dikenal juga dibuang — localStorage bisa
+ * disunting siapa saja, dan satu baris cacat cukup untuk menggagalkan render.
+ */
+function bersihkanItems(raw: unknown): CartItem[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((value): CartItem[] => {
+    if (typeof value !== "object" || value === null) return []
+    const { price: _price, bundle, ...rest } = value as CartItem & {
+      price?: unknown
+      bundle?: CartBundleRef & { discount?: unknown }
+    }
+    void _price
+    if (typeof rest.id !== "string" || typeof rest.productId !== "number") return []
+    if (bundle) {
+      const { discount: _discount, ...bundleBersih } = bundle
+      void _discount
+      return [{ ...rest, bundle: bundleBersih }]
+    }
+    return [rest]
+  })
+}
 
 export const useCartStore = create<CartState>()(
   persist(
@@ -142,10 +164,6 @@ export const useCartStore = create<CartState>()(
         set({ items: [] })
       },
 
-      getTotalPrice: () => {
-        return get().items.reduce((total, item) => total + item.price * item.quantity, 0)
-      },
-
       getTotalItems: () => {
         return get().items.reduce((total, item) => total + item.quantity, 0)
       },
@@ -162,15 +180,6 @@ export const useCartStore = create<CartState>()(
         set((state) => ({
           items: state.items.map((item) => ({ ...item, selected })),
         }))
-      },
-
-      getSelectedTotalPrice: () => {
-        return get().items.reduce((total, item) => {
-          if (item.selected !== false) {
-            return total + item.price * item.quantity
-          }
-          return total
-        }, 0)
       },
 
       addBundle: (lines) => {
@@ -241,6 +250,16 @@ export const useCartStore = create<CartState>()(
     {
       name: "hns-cart-storage", // key in localStorage
       storage: createJSONStorage(() => localStorage),
+      /**
+       * Versi 1 (7 Desember 2026): harga & potongan paket DIBUANG dari data
+       * yang tersimpan. Keranjang lama milik pelanggan masih memuat `price`
+       * dan `bundle.discount`; `migrate` membersihkannya saat pertama dimuat,
+       * dan `partialize` memastikan keduanya tidak pernah ditulis lagi —
+       * termasuk kalau ada pemanggil `addItem` yang masih menyertakannya.
+       */
+      version: 1,
+      migrate: (persisted) => ({ items: bersihkanItems((persisted as { items?: unknown })?.items) }),
+      partialize: (state) => ({ items: bersihkanItems(state.items) }),
     }
   )
 )

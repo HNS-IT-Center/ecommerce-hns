@@ -193,7 +193,6 @@ export function QuickViewModal({ product, isOpen, onClose }: QuickViewModalProps
         id: resolvedVariation ? `${product.id}_${resolvedVariation.id}` : product.id,
         productId: Number(product.id),
         name: product.name,
-        price: displayPrice,
         quantity: 1,
         sku: resolvedVariation?.sku || undefined,
         image,

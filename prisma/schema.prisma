@@ -375,6 +375,30 @@ model FaqItem {
   @@map("faq_items")
 }
 
+/// Percobaan login GAGAL — penahan brute force untuk `/login` dan `admin/login`
+/// (`lib/auth/login-throttle.ts`).
+///
+/// Yang disimpan HASH, bukan email/username/IP mentah: tabel ini cukup untuk
+/// menghitung, dan tidak perlu menjadi daftar alamat yang pernah diketik orang.
+/// Baris berumur lebih dari 24 jam dibuang oleh modul itu sendiri. Login yang
+/// berhasil menghapus catatan gagal untuk identitasnya.
+///
+/// Sengaja TANPA foreign key ke `users`: identitas yang dicoba sering tidak
+/// terdaftar sama sekali, dan justru itu yang harus ikut terhitung.
+model LoginAttempt {
+  id            Int      @id @default(autoincrement())
+  /// sha256 dari identitas yang diketik (huruf kecil, tanpa spasi tepi).
+  identifierKey String   @map("identifier_key") @db.Char(64)
+  /// sha256 dari IP pengirim; NULL kalau IP tidak terbaca.
+  ipKey         String?  @map("ip_key") @db.Char(64)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([identifierKey, createdAt])
+  @@index([ipKey, createdAt])
+  @@index([createdAt])
+  @@map("login_attempts")
+}
+
 // --------------------------------------------------------------------------- enum
 
 enum ProductType {

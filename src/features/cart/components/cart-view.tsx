@@ -4,11 +4,7 @@ import { useCartStore, type CartItem } from "@/store/cart"
 import {
   groupCartItems,
   groupLines,
-  groupDiscount,
-  groupTotal,
-  groupsTotal,
   isGroupBlocked,
-  type BundleDiscountOf,
   type CartGroup,
 } from "@/lib/cart/grouping"
 import { formatRupiah } from "@/lib/utils"
@@ -28,6 +24,7 @@ import { useState } from "react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useCatalogPricing } from "@/features/checkout/hooks/use-catalog-pricing"
+import { PricePending } from "@/components/shared/price-pending"
 import {
   PriceChangedBadge,
   UnavailableNotice,
@@ -59,24 +56,18 @@ export function CartView() {
    * mengirim; di sini orang masih menimbang, jadi angkanya harus benar sejak
    * pertama dilihat.
    *
-   * Satu kueri per kunjungan, tidak diulang saat kuantitas diubah.
+   * Tidak diulang saat kuantitas diubah; diulang saat ada barang baru dan saat
+   * kembali ke tab (lihat `useCatalogPricing`). Keranjang tidak menyimpan harga,
+   * jadi selama server belum menjawab yang tampil placeholder (`pricer`).
    */
-  const { pricing, loading, error, refresh } = useCatalogPricing({ auto: true })
-
-  const unitPriceOf = (item: CartItem) => pricing?.unitPriceByCartItemId[item.id] ?? item.price
-
-  /** Potongan paket: menurut konfigurasi kalau sudah dibaca, yang tersimpan kalau belum. */
-  const discountOf: BundleDiscountOf = (group) =>
-    pricing?.bundleDiscountByKey[group.key] ?? group.discount
-
-  const isUnavailable = (item: { id: string }) =>
-    pricing?.unavailableCartItemIds.includes(item.id) ?? false
+  const { pricing, pricer, loading, error, refresh } = useCatalogPricing({ auto: true })
+  const isUnavailable = pricer.isUnavailable
 
   const changeOf = (item: { id: string }) =>
     pricing?.changes.find((c) => c.cartItemId === item.id)
 
   const groups = groupCartItems(items)
-  const takTersedia = pricing?.unavailableCartItemIds ?? []
+  const takTersedia = pricer.unavailableCartItemIds
 
   /**
    * Yang benar-benar akan dikirim ke CS.
@@ -113,20 +104,7 @@ export function CartView() {
    * jadi kedua angka itu sekarang mustahil berbeda. Ia juga mengecualikan paket
    * yang ditahan — yang memang tidak ikut dikirim ke CS.
    */
-  const displayedTotal = groupsTotal(groups, unitPriceOf, takTersedia, discountOf)
-
-  /**
-   * Barang yang belum sempat diverifikasi ke katalog — yaitu yang masuk
-   * keranjang SETELAH pembacaan sekali itu (mis. dari tab lain, atau lewat
-   * panel keranjang). Harganya masih angka localStorage, jadi ia wajib
-   * disebutkan, bukan dijumlahkan diam-diam.
-   */
-  const belumDiverifikasi =
-    pricing === null
-      ? []
-      : itemTerkirim.filter(
-          (i) => pricing.unitPriceByCartItemId[i.id] === undefined
-        )
+  const displayedTotal = pricer.groupsTotal(groups)
 
   /**
    * Item yang menunggu konfirmasi hapus. Sama seperti di panel keranjang:
@@ -198,8 +176,8 @@ export function CartView() {
                   // menyatakan "perubahannya ditandai di daftar sebelah" sambil
                   // menunjuk daftar yang tidak menandai apa pun.
                   changedCount={group.lines.filter((line) => changeOf(line)).length}
-                  total={groupTotal(group, unitPriceOf, discountOf)}
-                  discount={groupDiscount(group, unitPriceOf, discountOf)}
+                  total={pricer.groupTotal(group)}
+                  discount={pricer.groupDiscount(group)}
                   onQuantity={(qty) => updateBundleQuantity(group.key, qty)}
                   onRemove={() => removeBundle(group.key)}
                 />
@@ -207,7 +185,7 @@ export function CartView() {
                 <ItemRow
                   key={group.key}
                   item={group.item}
-                  unitPrice={unitPriceOf(group.item)}
+                  unitPrice={pricer.unitPriceOf(group.item)}
                   unavailable={isUnavailable(group.item)}
                   change={changeOf(group.item)}
                   pendingRemove={pendingRemoveId === group.item.id}
@@ -229,7 +207,9 @@ export function CartView() {
           <div className="mt-6 space-y-4">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Total Harga ({totalUnits} Barang)</span>
-              <span className="font-medium">{formatRupiah(displayedTotal)}</span>
+              <span className="font-medium">
+                {displayedTotal === undefined ? <PricePending /> : formatRupiah(displayedTotal)}
+              </span>
             </div>
 
             <div className="my-4 border-t border-dashed" />
@@ -237,11 +217,15 @@ export function CartView() {
             <div className="flex justify-between">
               <span className="font-bold">Total Belanja</span>
               <span className="text-lg font-extrabold text-sale-red">
-                {formatRupiah(displayedTotal)}
+                {displayedTotal === undefined ? (
+                  <PricePending className="w-28" />
+                ) : (
+                  formatRupiah(displayedTotal)
+                )}
               </span>
             </div>
 
-            {loading && (
+            {loading && pricing !== null && (
               <p className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                 Memeriksa harga terbaru…
@@ -264,15 +248,6 @@ export function CartView() {
               </p>
             )}
 
-            {!loading && belumDiverifikasi.length > 0 && (
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {belumDiverifikasi.length === 1 ? "Satu barang" : `${belumDiverifikasi.length} barang`}{" "}
-                masuk setelah harga diperiksa, jadi angkanya belum
-                diverifikasi ke katalog. Harga terkini dipastikan saat Anda
-                menekan Checkout.
-              </p>
-            )}
-
             {!loading && paketDitahan.length > 0 && (
               <p className="text-xs leading-relaxed text-sale-red">
                 {paketDitahan.length === 1 ? "Satu paket rakitan" : `${paketDitahan.length} paket rakitan`}{" "}
@@ -281,9 +256,12 @@ export function CartView() {
               </p>
             )}
 
-            {error && (
+            {error && !loading && (
               <p className="text-xs leading-relaxed text-sale-red" role="alert">
-                {error}
+                {error}{" "}
+                <button type="button" onClick={() => void refresh()} className="font-semibold underline">
+                  Coba lagi
+                </button>
               </p>
             )}
           </div>
@@ -340,7 +318,8 @@ function ItemRow({
   onQuantity,
 }: {
   item: CartItem
-  unitPrice: number
+  /** `undefined` = harga belum datang dari server. */
+  unitPrice: number | undefined
   unavailable: boolean
   change?: { oldUnitPrice: number; newUnitPrice: number }
   pendingRemove: boolean
@@ -387,7 +366,7 @@ function ItemRow({
             )}
           </div>
           <div className="shrink-0 font-bold text-foreground sm:text-right sm:text-lg">
-            {unavailable ? "—" : formatRupiah(unitPrice)}
+            {unavailable ? "—" : unitPrice === undefined ? <PricePending /> : formatRupiah(unitPrice)}
           </div>
         </div>
 
@@ -488,16 +467,17 @@ function BundleBlock({
   group: Extract<CartGroup, { kind: "bundle" }>
   blocked: boolean
   isUnavailable: (item: { id: string }) => boolean
-  /** Komponen yang harganya berubah sejak paket ini dimasukkan. */
+  /** Komponen yang harganya berubah sejak terakhir dilihat di sesi ini. */
   changedCount: number
-  /** Setelah potongan paket. */
-  total: number
+  /** Setelah potongan paket. `undefined` = harga belum datang dari server. */
+  total: number | undefined
   /** Potongan paket untuk seluruh jumlah paket; 0 = tidak ada. */
-  discount: number
+  discount: number | undefined
   onQuantity: (quantity: number) => void
   onRemove: () => void
 }) {
   const [konfirmasiHapus, setKonfirmasiHapus] = useState(false)
+  const adaPotongan = discount !== undefined && discount > 0 && !blocked
 
   return (
     <div className="p-4 sm:p-6">
@@ -518,13 +498,15 @@ function BundleBlock({
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
               Harga paket
             </p>
-            {discount > 0 && !blocked && (
+            {adaPotongan && total !== undefined && (
               <p className="text-xs text-muted-foreground line-through">
                 {formatRupiah(total + discount)}
               </p>
             )}
-            <p className="text-lg font-extrabold text-sale-red">{formatRupiah(total)}</p>
-            {discount > 0 && !blocked && (
+            <p className="text-lg font-extrabold text-sale-red">
+              {total === undefined ? <PricePending className="w-28" /> : formatRupiah(total)}
+            </p>
+            {adaPotongan && (
               <p className="text-[11px] font-semibold text-brand-green">
                 Potongan paket {formatRupiah(discount)}
               </p>

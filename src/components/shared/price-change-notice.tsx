@@ -141,10 +141,11 @@ export function UnavailableNotice({
 /**
  * Penanda bahwa angka yang sedang tampil BELUM diverifikasi ke katalog.
  *
- * Ini bukan hiasan. Selama belum diverifikasi, yang tampil adalah harga dari
- * localStorage, yaitu persis angka yang berpotensi basi. Tanpa penanda,
- * pelanggan melihat harga lama tanpa tahu itu sementara — keadaan yang sama
- * dengan sebelum perbaikan ini ada. Lihat CLAUDE.md §2.7.
+ * Sejak 7 Desember 2026 hanya panel PC Builder yang memakainya, dan angka yang
+ * ditandainya bukan lagi harga localStorage (yang tidak disimpan lagi) —
+ * melainkan harga kartu saat komponen dipilih di sesi ini, yang belum ikut
+ * dicocokkan ulang ke katalog. Komponen yang belum punya angka sama sekali
+ * menampilkan `PricePending`, bukan penanda ini. Lihat CLAUDE.md §2.7.
  *
  * Tiga keadaan, dan ketiganya WAJIB dibedakan:
  *

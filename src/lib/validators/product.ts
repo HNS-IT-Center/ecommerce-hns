@@ -72,6 +72,12 @@ const baseProductFormSchema = z.object({
   /** Nama atribut yang membedakan varian, mis. ["WARNA"]. */
   variationAttributes: z.array(z.string().min(1)),
   variations: z.array(productVariationSchema),
+  /**
+   * Urutan pilihan per atribut pembeda (drag & drop di editor varian), dikunci
+   * nama atribut huruf kecil. Opsional: form lain (Quick Edit) tidak menyunting
+   * varian. Lihat `lib/utils/variation-value-order.ts`.
+   */
+  variationValueOrder: z.record(z.string(), z.array(z.string())).optional(),
   manageStock: z.boolean(),
   // UI cuma menampilkan 2 pilihan (Tersedia/Stok Habis) — "onbackorder" tetap
   // ada di enum supaya kompatibel dengan data lama, tapi form tidak

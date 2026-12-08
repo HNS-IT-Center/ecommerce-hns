@@ -88,9 +88,13 @@ export type PrepareCheckoutResult =
  * `displayedUnitPrice` tidak pernah dipakai untuk menghitung apa pun — ia hanya
  * dibandingkan dengan harga katalog supaya perubahan bisa diberitahukan ke
  * pelanggan. Angka yang masuk ke pesan selalu dari database.
+ *
+ * Opsional sejak 7 Desember 2026: keranjang tidak lagi menyimpan harga, jadi
+ * yang dikirim adalah angka server TERAKHIR yang sudah tampil di sesi itu —
+ * dan baris yang belum pernah tampil tidak punya angka untuk dibandingkan.
  */
 export type CheckoutLineInput = CartLineRequest & {
-  displayedUnitPrice: number;
+  displayedUnitPrice?: number;
   /**
    * Nama yang tampil di keranjang. Dipakai HANYA untuk memberi tahu pelanggan
    * barang mana yang sudah tidak tersedia — produk yang hilang dari katalog
@@ -380,6 +384,10 @@ export async function prepareCheckoutWhatsApp(
   for (const l of input) {
     if (!l.bundleKey || l.bundleKey in bundleDiscountByKey) continue;
     const presetId = l.bundlePresetId ?? l.bundleKey.split("|")[0];
+    // SEMUA paket, termasuk DRAF — bukan `publishedPresets`. Draf hanya
+    // menyembunyikan paket dari situs; keranjang yang sudah memuatnya tetap
+    // mendapat potongan yang dilihat pelanggan (keputusan 7 Desember 2026,
+    // docs/11-pc-prebuild.md §19, CLAUDE.md §2.7).
     const discount = prebuildConfig?.presets.find((p) => p.id === presetId)?.discount;
     bundleDiscountByKey[l.bundleKey] = isPrebuildDiscountActive(discount, sekarang)
       ? discount.amount

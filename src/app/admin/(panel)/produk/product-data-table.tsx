@@ -3,7 +3,7 @@
 import { useState, useTransition, useEffect, useCallback, useRef } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams, usePathname } from "next/navigation"
-import { ChevronDown, ChevronUp, ChevronsUpDown, Edit, Layers, Pencil, Search, Trash2, Loader2 } from "lucide-react"
+import { CheckCircle2, ChevronDown, ChevronUp, ChevronsUpDown, Edit, ImageOff, Layers, Pencil, RotateCcw, Search, SlidersHorizontal, Tag, Trash2, Loader2, XCircle, Zap } from "lucide-react"
 
 import { cn, formatRupiah } from "@/lib/utils"
 import { parseRupiah } from "@/lib/utils"
@@ -155,6 +155,73 @@ function VariablePriceCell({
   )
 }
 
+const STATUS_BADGE: Record<string, { label: string; className: string }> = {
+  publish: { label: "Publish", className: "bg-success/10 text-success" },
+  draft: { label: "Draft", className: "bg-warning/15 text-warning" },
+  private: { label: "Private", className: "bg-info/10 text-info" },
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const badge = STATUS_BADGE[status] ?? { label: status, className: "bg-muted text-muted-foreground" }
+  return (
+    <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide", badge.className)}>
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {badge.label}
+    </span>
+  )
+}
+
+function StockPill({ stockStatus }: { stockStatus: string }) {
+  const inStock = stockStatus === "instock"
+  const Icon = inStock ? CheckCircle2 : XCircle
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+        inStock ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive",
+      )}
+    >
+      <Icon className="h-3 w-3" />
+      {inStock ? "Tersedia" : "Habis"}
+    </span>
+  )
+}
+
+/** Menyertai sorotan baris yang baru disimpan — padam bersama sorotannya. */
+function JustSavedBadge() {
+  return (
+    <span className="inline-flex shrink-0 animate-in items-center gap-1 rounded-md bg-warning px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white fade-in-0">
+      <CheckCircle2 className="h-3 w-3" />
+      Baru disimpan
+    </span>
+  )
+}
+
+function ProductThumb({ product, size }: { product: BulkProductRow; size: "md" | "lg" }) {
+  return (
+    <div
+      className={cn(
+        "relative shrink-0 overflow-hidden rounded-xl border border-border bg-muted",
+        size === "md" ? "h-11 w-11" : "h-16 w-16",
+      )}
+    >
+      {product.image ? (
+        <ProductImage
+          src={product.image}
+          alt={product.name}
+          fill
+          sizes={size === "md" ? "44px" : "64px"}
+          className="object-cover"
+        />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center text-muted-foreground/60">
+          <ImageOff className="h-4 w-4" />
+        </div>
+      )}
+    </div>
+  )
+}
+
 type Props = {
   products: BulkProductRow[]
   categories: { id: number; path: string }[]
@@ -192,9 +259,12 @@ function SortIcon({ field, currentSort, currentOrder }: { field: string, current
 function SkuCell({
   product,
   onOpenQuickEdit,
+  onSaved,
 }: {
   product: BulkProductRow
   onOpenQuickEdit: () => void
+  /** Dipanggil tepat sebelum daftar dimuat ulang — untuk sorotan baris. */
+  onSaved: (productId: number) => void
 }) {
   const [nilai, setNilai] = useState(product.sku)
   const [menyimpan, setMenyimpan] = useState(false)
@@ -223,8 +293,9 @@ function SkuCell({
       return
     }
     umumkanTautanOtomatis(toastManager, hasil.tautanOtomatis)
+    onSaved(product.id)
     router.refresh()
-  }, [nilai, product.sku, product.id, router, toastManager])
+  }, [nilai, product.sku, product.id, router, toastManager, onSaved])
 
   if (product.type === "variable") {
     return (
@@ -304,7 +375,8 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
   const currentSort = searchParams.get("sort") || "date"
   const currentOrder = searchParams.get("order") || "desc"
 
-  // Sorotan produk yang baru disimpan dari form (`?highlight=<id>`).
+  // Sorotan produk yang baru disimpan — dari form lengkap (`?highlight=<id>`)
+  // maupun dari Quick Edit (`pendingHighlight` di bawah).
   const toastManager = useToastManager()
   const highlightParam = searchParams.get(HIGHLIGHT_PARAM)
   const [highlightedId, setHighlightedId] = useState<number | null>(null)
@@ -312,6 +384,42 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
   const highlightTimer = useRef<number | undefined>(undefined)
 
   useEffect(() => () => window.clearTimeout(highlightTimer.current), [])
+
+  /**
+   * Sorot baris produk yang baru disimpan selama 2,5 detik dan gulir ke sana.
+   * `list` adalah daftar SESUDAH simpan — produknya bisa saja sudah keluar dari
+   * saringan, dan itu harus diberitahukan, bukan didiamkan.
+   */
+  const revealSavedProduct = useCallback(
+    (id: number, list: BulkProductRow[], block: ScrollLogicalPosition) => {
+      if (!list.some((product) => product.id === id)) {
+        // Wajar, bukan galat: menyunting produk sering justru mengeluarkannya
+        // dari saringan (mis. menambah gambar di saringan "belum ada gambar").
+        // Tanpa pesan ini, staff mengira simpanannya hilang.
+        toastManager.add({
+          title: "Perubahan tersimpan",
+          description: "Produk tadi tidak tampil di sini karena sudah tidak cocok dengan filter atau halaman ini.",
+          data: { variant: "success" },
+        })
+        return
+      }
+
+      // Tabel desktop dan kartu mobile sama-sama ada di DOM; gulir ke yang tampil.
+      requestAnimationFrame(() => {
+        setHighlightedId(id)
+        const target = Array.from(
+          document.querySelectorAll<HTMLElement>(`[data-product-row="${id}"]`),
+        ).find((el) => el.offsetParent !== null)
+        target?.scrollIntoView({ block, behavior: "smooth" })
+      })
+      // Timer disimpan di ref, bukan dibersihkan lewat cleanup efek pemanggil:
+      // membuang `?highlight=` mengubah `searchParams`, dan cleanup-nya akan
+      // membatalkan timer sehingga sorotan tidak pernah padam.
+      window.clearTimeout(highlightTimer.current)
+      highlightTimer.current = window.setTimeout(() => setHighlightedId(null), 2500)
+    },
+    [toastManager],
+  )
 
   useEffect(() => {
     if (!highlightParam || handledHighlight.current === highlightParam) return
@@ -325,33 +433,29 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
     const qs = params.toString()
     window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname)
 
-    const id = Number(highlightParam)
-    if (!products.some((product) => product.id === id)) {
-      // Wajar, bukan galat: menyunting produk sering justru mengeluarkannya
-      // dari saringan (mis. menambah gambar di saringan "belum ada gambar").
-      // Tanpa pesan ini, staff mengira simpanannya hilang.
-      toastManager.add({
-        title: "Perubahan tersimpan",
-        description: "Produk tadi tidak tampil di sini karena sudah tidak cocok dengan filter atau halaman ini.",
-        data: { variant: "success" },
-      })
-      return
-    }
+    revealSavedProduct(Number(highlightParam), products, "center")
+  }, [highlightParam, products, pathname, revealSavedProduct])
 
-    // Tabel desktop dan kartu mobile sama-sama ada di DOM; gulir ke yang tampil.
-    requestAnimationFrame(() => {
-      setHighlightedId(id)
-      const target = Array.from(
-        document.querySelectorAll<HTMLElement>(`[data-product-row="${id}"]`),
-      ).find((el) => el.offsetParent !== null)
-      target?.scrollIntoView({ block: "center", behavior: "smooth" })
-    })
-    // Timer disimpan di ref, bukan dibersihkan lewat cleanup efek ini: membuang
-    // parameter di atas mengubah `searchParams`, dan cleanup-nya akan membatalkan
-    // timer sehingga sorotan tidak pernah padam.
-    window.clearTimeout(highlightTimer.current)
-    highlightTimer.current = window.setTimeout(() => setHighlightedId(null), 2500)
-  }, [highlightParam, products, pathname, toastManager])
+  /**
+   * Produk yang baru disimpan dari Quick Edit atau suntingan langsung di tabel
+   * (harga, SKU), menunggu daftar segar dari `router.refresh()`. Sorotan dinyalakan SETELAH `products` berganti, bukan
+   * saat tombol Simpan ditekan: kalau tidak, sorotan 2,5 detik bisa sudah padam
+   * sebelum angka barunya tampil, dan yang disorot justru angka lama.
+   */
+  const pendingHighlight = useRef<number | null>(null)
+  // Stabil (tanpa dependensi) karena ikut jadi dependensi `simpan` di SkuCell.
+  const markSavedForHighlight = useCallback((id: number) => {
+    pendingHighlight.current = id
+  }, [])
+
+  useEffect(() => {
+    const id = pendingHighlight.current
+    if (id === null) return
+    pendingHighlight.current = null
+    // `nearest`: barisnya hampir selalu sudah di layar (baru saja diklik),
+    // jadi halaman tidak perlu melompat.
+    revealSavedProduct(id, products, "nearest")
+  }, [products, revealSavedProduct])
 
   // Inline Price Edit
   const [editingPriceId, setEditingPriceId] = useState<number | null>(null)
@@ -387,6 +491,8 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
   const [bulkActionType, setBulkActionType] = useState("")
   const [confirmBulkAction, setConfirmBulkAction] = useState(false)
   const [isBulkUpdating, setIsBulkUpdating] = useState(false)
+  /** Ponsel saja — di desktop saringan selalu terbuka. */
+  const [showMobileFilters, setShowMobileFilters] = useState(false)
   /**
    * Mengubah satu parameter di URL dan mengembalikan daftar ke halaman 1.
    *
@@ -507,16 +613,170 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
     })
   }
 
+  const activeFilterCount = [statusFilter, typeFilter, categoryFilter, flagFilter, accurateFilter]
+    .filter(Boolean).length
+
+  /** Membuang semua saringan dropdown sekaligus — pencarian & urutan tetap. */
+  const resetFilters = () => {
+    const params = new URLSearchParams(searchParams)
+    for (const key of ["status_filter", "type_filter", "flag_filter", "category_filter", "accurate_filter", "page"]) {
+      params.delete(key)
+    }
+    startTransition(() => {
+      router.push(`${pathname}?${params.toString()}`)
+    })
+  }
+
+  // Sunting harga inline — dipakai tabel desktop dan kartu ponsel.
+  const startInlinePrice = (product: BulkProductRow) => {
+    setEditingRegular(String(product.rawProduct?.regular_price || ""))
+    setEditingSale(String(product.rawProduct?.sale_price || ""))
+    setEditingPriceId(product.id)
+  }
+
+  const confirmInlinePrice = (product: BulkProductRow) => {
+    const parsedReg = parseRupiah(editingRegular)
+    const parsedSale = editingSale.trim() ? parseRupiah(editingSale) : null
+    if (parsedReg !== Number(product.rawProduct?.regular_price || 0) || parsedSale !== (product.rawProduct?.sale_price ? Number(product.rawProduct.sale_price) : null)) {
+      setConfirmPriceProduct({
+        id: product.id,
+        name: product.name,
+        oldRegular: Number(product.rawProduct?.regular_price || 0),
+        oldSale: Number(product.rawProduct?.sale_price || 0),
+        newRegular: parsedReg,
+        newSale: parsedSale
+      })
+    }
+    setEditingPriceId(null)
+  }
+
+  const formatPriceDraft = (value: string) => {
+    const raw = value.replace(/[^0-9]/g, '')
+    return raw === "" ? "" : formatRupiah(parseInt(raw)).replace('Rp', '').trim()
+  }
+
+  const renderInlinePriceEditor = (product: BulkProductRow) => (
+    <div className="flex w-full max-w-[170px] flex-col gap-1.5 rounded-xl border border-primary/30 bg-background p-2 shadow-sm">
+      <label className="flex flex-col gap-0.5">
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Normal</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          autoFocus
+          value={editingRegular}
+          onChange={(e) => setEditingRegular(formatPriceDraft(e.target.value))}
+          className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs font-semibold text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/40"
+        />
+      </label>
+      <label className="flex flex-col gap-0.5">
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Obral</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          placeholder="—"
+          value={editingSale}
+          onChange={(e) => setEditingSale(formatPriceDraft(e.target.value))}
+          className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs font-semibold text-sale-red outline-none focus:border-ring focus:ring-2 focus:ring-ring/40"
+        />
+      </label>
+      <div className="mt-0.5 flex gap-1">
+        <button
+          type="button"
+          className="h-7 flex-1 rounded-lg bg-primary text-[11px] font-semibold text-primary-foreground hover:bg-primary/90"
+          onClick={() => confirmInlinePrice(product)}
+        >
+          OK
+        </button>
+        <button
+          type="button"
+          className="h-7 flex-1 rounded-lg bg-muted text-[11px] font-semibold text-muted-foreground hover:bg-muted/80"
+          onClick={() => setEditingPriceId(null)}
+        >
+          Batal
+        </button>
+      </div>
+    </div>
+  )
+
+  const renderPriceDisplay = (product: BulkProductRow, large = false) => (
+    <button
+      type="button"
+      className="group -m-1 flex items-center gap-2 rounded-lg p-1 text-left transition-colors hover:bg-primary/5"
+      onClick={() => startInlinePrice(product)}
+      title="Klik untuk ubah harga"
+    >
+      <span className="flex flex-col border-b border-dashed border-muted-foreground/40 pb-0.5">
+        {product.rawProduct?.sale_price ? (
+          <>
+            <span className="text-[10px] text-muted-foreground line-through">{formatRupiah(Number(product.rawProduct.regular_price))}</span>
+            <span className={cn("font-bold text-sale-red", large ? "text-sm" : "text-xs")}>{formatRupiah(Number(product.rawProduct.sale_price))}</span>
+          </>
+        ) : (
+          <span className={cn("font-bold text-foreground", large ? "text-sm" : "text-xs")}>{formatRupiah(Number(product.rawProduct?.regular_price || 0))}</span>
+        )}
+      </span>
+      <Pencil className="h-3 w-3 shrink-0 text-muted-foreground opacity-40 transition-opacity group-hover:opacity-100" />
+    </button>
+  )
+
+  const filterSelectClass = (active: boolean) =>
+    cn(
+      "h-9 shrink-0 cursor-pointer rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40",
+      active
+        ? "border-primary/40 bg-primary/10 text-primary"
+        : "border-border bg-background text-foreground hover:bg-muted/60",
+    )
+
   return (
     <TooltipProvider delay={200}>
-      <div className="space-y-4 relative">
+      <div className={cn("relative space-y-4", selected.size > 0 && "pb-24")}>
       {/* Filters & Search */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+      <div className="space-y-3 rounded-2xl border border-border/70 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.12)]">
+        <div className="flex items-center gap-2">
+          <div className="flex h-10 flex-1 items-center gap-2 overflow-hidden rounded-xl border border-input bg-muted/40 px-3 transition-colors focus-within:border-primary focus-within:bg-background focus-within:ring-2 focus-within:ring-primary/20">
+            <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <input
+              type="text"
+              value={searchValue}
+              onChange={(e) => setSearchValue(e.target.value)}
+              placeholder="Cari nama atau SKU produk…"
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+            />
+            {isPending && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />}
+          </div>
+          {/* Ponsel: saringan dilipat di balik tombol supaya daftar langsung terlihat. */}
+          <button
+            type="button"
+            onClick={() => setShowMobileFilters((open) => !open)}
+            aria-expanded={showMobileFilters}
+            className={cn(
+              "flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold md:hidden",
+              activeFilterCount > 0 || showMobileFilters
+                ? "border-primary/40 bg-primary/10 text-primary"
+                : "border-border bg-background",
+            )}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            Filter
+            {activeFilterCount > 0 && (
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] text-primary-foreground">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <div
+          className={cn(
+            "flex-wrap items-center gap-2",
+            showMobileFilters ? "flex" : "hidden md:flex",
+          )}
+        >
         <select
           value={statusFilter}
           onChange={(e) => handleFilterChange("status_filter", e.target.value)}
           aria-label="Filter status produk"
-          className="rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+          className={filterSelectClass(statusFilter !== "")}
         >
           <option value="">Semua Status</option>
           <option value="publish">Published</option>
@@ -533,7 +793,7 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
           value={typeFilter}
           onChange={(e) => handleFilterChange("type_filter", e.target.value)}
           aria-label="Filter tipe produk"
-          className="rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+          className={filterSelectClass(typeFilter !== "")}
         >
           <option value="">Semua Tipe</option>
           <option value="variable">Produk Bervariasi</option>
@@ -544,7 +804,7 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
           value={categoryFilter}
           onChange={(e) => handleFilterChange("category_filter", e.target.value)}
           aria-label="Filter kategori induk"
-          className="rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+          className={cn(filterSelectClass(categoryFilter !== ""), "max-w-[220px]")}
         >
           <option value="">Semua Kategori</option>
           {rootCategories.map((category) => (
@@ -561,7 +821,7 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
           value={flagFilter}
           onChange={(e) => handleFlagChange(e.target.value)}
           aria-label="Filter kondisi data produk"
-          className="rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+          className={filterSelectClass(flagFilter !== "")}
         >
           <option value="">Semua Kondisi</option>
           <option value="missing-sku">SKU Kosong</option>
@@ -577,38 +837,42 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
           value={accurateFilter}
           onChange={(e) => handleFilterChange("accurate_filter", e.target.value)}
           aria-label="Filter penautan kode Accurate"
-          className="rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+          className={filterSelectClass(accurateFilter !== "")}
         >
           <option value="">Semua Tautan</option>
           <option value="unlinked">Belum Ada Kode Accurate</option>
           <option value="linked">Sudah Tertaut</option>
         </select>
 
-        <div className="flex-1 flex items-center gap-2 rounded-xl border border-input bg-background px-3 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary overflow-hidden">
-          <Search className="h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            value={searchValue}
-            onChange={(e) => setSearchValue(e.target.value)}
-            placeholder="Cari produk..."
-            className="flex-1 bg-transparent py-2 text-sm outline-none"
-          />
-          {isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+        {activeFilterCount > 0 && (
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset
+          </button>
+        )}
         </div>
       </div>
 
-      {/* Bulk Action Controls */}
+      {/* Bulk Action Controls — bilah mengambang di dasar layar, supaya tetap
+          terjangkau sambil terus mencentang baris di bawah. */}
       {selected.size > 0 && (
-        <div className="space-y-2 rounded-xl border border-input bg-background p-3 shadow-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="text-xs font-semibold" htmlFor="bulk-action">
-              Terapkan pada {selected.size} produk terpilih:
-            </label>
+        <div className="fixed inset-x-3 bottom-3 z-40 md:inset-x-auto md:left-1/2 md:-translate-x-1/2">
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-foreground px-3 py-2.5 text-background shadow-2xl md:flex-nowrap md:px-4">
+            <span className="flex items-center gap-2 text-xs font-semibold">
+              <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">
+                {selected.size}
+              </span>
+              <label htmlFor="bulk-action" className="whitespace-nowrap">produk dipilih</label>
+            </span>
             <select
               id="bulk-action"
               value={bulkActionType}
               onChange={(e) => setBulkActionType(e.target.value)}
-              className="rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+              className="h-9 min-w-0 flex-1 rounded-xl border border-background/20 bg-background/10 px-3 text-xs font-medium text-background outline-none focus:border-primary md:flex-none [&>option]:text-foreground"
             >
               <option value="">— pilih aksi —</option>
               <option value="publish">Jadikan Publish</option>
@@ -617,23 +881,23 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
               <option value="outofstock">Jadikan Stok Habis</option>
               <option value="instock">Jadikan Stok Tersedia</option>
             </select>
-            
+
             <button
               type="button"
               onClick={() => setConfirmBulkAction(true)}
               disabled={bulkActionType === ""}
-              className="rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground disabled:opacity-60 transition-colors hover:bg-primary/90"
+              className="h-9 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
             >
               Terapkan
             </button>
-            
+
             <button
               type="button"
               onClick={() => {
                 setSelected(new Set())
                 setBulkActionType("")
               }}
-              className="rounded-lg border border-transparent px-3 py-1.5 text-sm font-semibold text-muted-foreground hover:bg-muted"
+              className="h-9 rounded-xl px-3 text-xs font-semibold text-background/70 hover:bg-background/10 hover:text-background"
             >
               Batal
             </button>
@@ -642,25 +906,25 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
       )}
 
       {/* Desktop Table View */}
-      <div className="hidden md:block rounded-xl border border-border bg-background overflow-x-auto shadow-sm">
-        <table className="w-full table-fixed text-left text-sm">
-          <thead className="border-b border-border bg-muted/30">
+      <div className="hidden overflow-x-auto rounded-2xl border border-border/70 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.12)] md:block">
+        <table className="w-full min-w-[980px] table-fixed text-left text-sm">
+          <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wide text-muted-foreground">
             <tr>
-              <th className="w-[50px] px-4 py-3">
+              <th className="w-[48px] px-4 py-3">
                 <input
                   type="checkbox"
                   checked={allOnPageSelected}
                   onChange={toggleAll}
-                  className="h-4 w-4 rounded border-input"
+                  aria-label="Pilih semua produk di halaman ini"
+                  className="h-4 w-4 rounded border-input accent-primary"
                 />
               </th>
-              <th className="px-4 py-3 font-semibold w-[70px]">Gambar</th>
-              <th 
-                className="px-4 py-3 font-semibold cursor-pointer hover:bg-muted/50 transition-colors w-[220px]"
+              <th
+                className="cursor-pointer px-3 py-3 font-semibold transition-colors hover:bg-muted/60"
                 onClick={() => handleSort("title")}
               >
-                <div className="flex items-center justify-between gap-1 group">
-                  <span>Nama Produk</span>
+                <div className="group flex items-center justify-between gap-1">
+                  <span>Produk</span>
                   <SortIcon field="title" currentSort={currentSort} currentOrder={currentOrder} />
                 </div>
               </th>
@@ -671,42 +935,41 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
                   Kolomnya tetap hidup di database dan tetap menambat harga
                   kasir ke produk web (docs/13 §5) — hanya tidak dipajang. */}
               <th
-                className="px-4 py-3 font-semibold cursor-pointer hover:bg-muted/50 transition-colors w-[100px]"
+                className="w-[130px] cursor-pointer px-3 py-3 font-semibold transition-colors hover:bg-muted/60"
                 onClick={() => handleSort("sku")}
               >
-                <div className="flex items-center justify-between gap-1 group">
+                <div className="group flex items-center justify-between gap-1">
                   <span>SKU</span>
                   <SortIcon field="sku" currentSort={currentSort} currentOrder={currentOrder} />
                 </div>
               </th>
-              <th className="px-4 py-3 font-semibold w-[90px]">Stok</th>
-              <th 
-                className="px-4 py-3 font-semibold cursor-pointer hover:bg-muted/50 transition-colors w-[130px]"
+              <th className="w-[104px] px-3 py-3 font-semibold">Stok</th>
+              <th
+                className="w-[160px] cursor-pointer px-3 py-3 font-semibold transition-colors hover:bg-muted/60"
                 onClick={() => handleSort("price")}
               >
-                <div className="flex items-center justify-between gap-1 group">
+                <div className="group flex items-center justify-between gap-1">
                   <span>Harga</span>
                   <SortIcon field="price" currentSort={currentSort} currentOrder={currentOrder} />
                 </div>
               </th>
-              <th className="px-4 py-3 font-semibold w-[160px]">Kategori</th>
-              <th className="px-4 py-3 font-semibold w-[120px]">Brand</th>
-              <th 
-                className="px-4 py-3 font-semibold cursor-pointer hover:bg-muted/50 transition-colors w-[120px]"
+              <th className="w-[170px] px-3 py-3 font-semibold">Kategori · Brand</th>
+              <th
+                className="w-[120px] cursor-pointer px-3 py-3 font-semibold transition-colors hover:bg-muted/60"
                 onClick={() => handleSort("date")}
               >
-                <div className="flex items-center justify-between gap-1 group">
+                <div className="group flex items-center justify-between gap-1">
                   <span>Tgl Publish</span>
                   <SortIcon field="date" currentSort={currentSort} currentOrder={currentOrder} />
                 </div>
               </th>
-              <th className="px-4 py-3 font-semibold text-right w-[100px]">Aksi</th>
+              <th className="w-[124px] px-4 py-3 text-right font-semibold">Aksi</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className="divide-y divide-border/70">
             {products.length === 0 && (
               <tr>
-                <td colSpan={10} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
                   Tidak ada produk ditemukan.
                 </td>
               </tr>
@@ -717,7 +980,11 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
                 data-product-row={product.id}
                 className={cn(
                   "transition-colors duration-700",
-                  highlightedId === product.id ? "bg-warning/15" : "hover:bg-muted/20",
+                  highlightedId === product.id
+                    ? "bg-warning/15 shadow-[inset_3px_0_0_var(--color-warning)]"
+                    : selected.has(product.id)
+                      ? "bg-primary/5"
+                      : "hover:bg-muted/30",
                 )}
               >
                 <td className="px-4 py-3 align-middle">
@@ -725,167 +992,87 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
                     type="checkbox"
                     checked={selected.has(product.id)}
                     onChange={() => toggle(product.id)}
-                    className="h-4 w-4 rounded border-input"
+                    aria-label={`Pilih ${product.name}`}
+                    className="h-4 w-4 rounded border-input accent-primary"
                   />
                 </td>
-                <td className="px-4 py-3 align-middle">
-                  <div className="h-10 w-10 shrink-0 overflow-hidden rounded-md bg-muted border border-border relative">
-                    {product.image ? (
-                      <ProductImage src={product.image} alt={product.name} fill sizes="40px" className="object-cover" />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">No img</div>
-                    )}
+                <td className="px-3 py-3 align-middle">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ProductThumb product={product} size="md" />
+                    <div className="min-w-0 flex-1 whitespace-normal break-words">
+                      <p className="mb-1 text-xs leading-snug font-semibold text-foreground">
+                        {product.name}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusBadge status={product.status} />
+                        {product.type === "variable" && <VariableBadge count={product.variationCount} />}
+                        {highlightedId === product.id && <JustSavedBadge />}
+                      </div>
+                      <FlaggedVariationNote count={product.flaggedVariations["missing-image"]} label="tanpa foto" />
+                    </div>
                   </div>
                 </td>
-                <td className="px-4 py-3 align-middle whitespace-normal break-words">
-                  <p className="font-medium text-foreground text-xs leading-tight mb-1">
-                    {product.name}
-                  </p>
-                  {product.type === "variable" && (
-                    <span className="mr-1.5 inline-block align-middle">
-                      <VariableBadge count={product.variationCount} />
-                    </span>
-                  )}
-                  <span className={`text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded ${
-                    product.status === 'publish' ? 'bg-green-100 text-green-800' :
-                    product.status === 'draft' ? 'bg-amber-100 text-amber-800' :
-                    product.status === 'private' ? 'bg-slate-100 text-slate-800' :
-                    'bg-muted text-muted-foreground'
-                  }`}>
-                    {product.status}
-                  </span>
-                  <FlaggedVariationNote count={product.flaggedVariations["missing-image"]} label="tanpa foto" />
-                </td>
-                <td className="px-4 py-3 align-middle text-muted-foreground">
+                <td className="px-3 py-3 align-middle text-muted-foreground">
                   <SkuCell
                     key={product.sku}
                     product={product}
                     onOpenQuickEdit={() => setQuickEditProduct(product)}
+                    onSaved={markSavedForHighlight}
                   />
                   <FlaggedVariationNote count={product.flaggedVariations["missing-sku"]} label="tanpa SKU" />
                 </td>
-                <td className="px-4 py-3 align-middle">
-                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-                    product.stockStatus === 'instock' ? 'bg-brand-green/10 text-brand-green' : 'bg-destructive/10 text-destructive'
-                  }`}>
-                    {product.stockStatus === 'instock' ? 'Tersedia' : 'Habis'}
-                  </span>
+                <td className="px-3 py-3 align-middle">
+                  <StockPill stockStatus={product.stockStatus} />
                   <FlaggedVariationNote count={product.flaggedVariations["empty-stock"]} label="stok kosong" />
                 </td>
-                <td className="px-4 py-3 align-middle font-semibold text-foreground text-xs">
+                <td className="px-3 py-3 align-middle text-xs font-semibold text-foreground">
                   {product.type === "variable" ? (
                     <VariablePriceCell
                       product={product}
                       onOpenQuickEdit={() => setQuickEditProduct(product)}
                     />
                   ) : editingPriceId === product.id ? (
-                    <div className="flex flex-col gap-1.5 w-[140px]">
-                      <div className="flex flex-col gap-0.5">
-                        <label className="text-[9px] text-muted-foreground uppercase">Normal</label>
-                        <input 
-                          type="text" 
-                          autoFocus
-                          value={editingRegular}
-                          onChange={(e) => {
-                            const raw = e.target.value.replace(/[^0-9]/g, '')
-                            setEditingRegular(raw === "" ? "" : formatRupiah(parseInt(raw)).replace('Rp', '').trim())
-                          }}
-                          className="w-full rounded border px-2 py-1 text-xs font-normal bg-background text-foreground"
-                        />
-                      </div>
-                      <div className="flex flex-col gap-0.5">
-                        <label className="text-[9px] text-muted-foreground uppercase">Obral</label>
-                        <input 
-                          type="text" 
-                          value={editingSale}
-                          onChange={(e) => {
-                            const raw = e.target.value.replace(/[^0-9]/g, '')
-                            setEditingSale(raw === "" ? "" : formatRupiah(parseInt(raw)).replace('Rp', '').trim())
-                          }}
-                          className="w-full rounded border px-2 py-1 text-xs font-normal bg-background text-foreground"
-                        />
-                      </div>
-                      <div className="flex gap-1 mt-1">
-                        <button 
-                          className="flex-1 bg-primary text-primary-foreground text-[10px] py-1 rounded hover:bg-primary/90"
-                          onClick={() => {
-                            const parsedReg = parseRupiah(editingRegular)
-                            const parsedSale = editingSale.trim() ? parseRupiah(editingSale) : null
-                            if (parsedReg !== Number(product.rawProduct?.regular_price || 0) || parsedSale !== (product.rawProduct?.sale_price ? Number(product.rawProduct.sale_price) : null)) {
-                              setConfirmPriceProduct({
-                                id: product.id, 
-                                name: product.name,
-                                oldRegular: Number(product.rawProduct?.regular_price || 0),
-                                oldSale: Number(product.rawProduct?.sale_price || 0),
-                                newRegular: parsedReg,
-                                newSale: parsedSale
-                              })
-                            }
-                            setEditingPriceId(null)
-                          }}
-                        >
-                          OK
-                        </button>
-                        <button 
-                          className="flex-1 bg-muted text-muted-foreground text-[10px] py-1 rounded hover:bg-muted/80"
-                          onClick={() => setEditingPriceId(null)}
-                        >
-                          Batal
-                        </button>
-                      </div>
-                    </div>
+                    renderInlinePriceEditor(product)
                   ) : (
-                    <div 
-                      className="cursor-pointer hover:bg-muted/50 p-1 -m-1 rounded transition-colors group flex items-center justify-between border-b border-dashed border-muted-foreground/50"
-                      onClick={() => {
-                        setEditingRegular(String(product.rawProduct?.regular_price || ""))
-                        setEditingSale(String(product.rawProduct?.sale_price || ""))
-                        setEditingPriceId(product.id)
-                      }}
-                      title="Klik untuk ubah harga"
-                    >
-                      <div className="flex flex-col">
-                        {product.rawProduct?.sale_price ? (
-                          <>
-                            <span className="line-through text-muted-foreground text-[10px]">{formatRupiah(Number(product.rawProduct.regular_price))}</span>
-                            <span className="font-bold text-green-600">{formatRupiah(Number(product.rawProduct.sale_price))}</span>
-                          </>
-                        ) : (
-                          <span className="font-bold">{formatRupiah(Number(product.rawProduct?.regular_price || 0))}</span>
-                        )}
-                      </div>
-                      <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-100 text-muted-foreground transition-opacity shrink-0 ml-1" />
-                    </div>
+                    renderPriceDisplay(product)
                   )}
                 </td>
-                <td className="px-4 py-3 align-middle text-muted-foreground text-xs whitespace-normal break-words">
-                  {product.categories.map(c => c.name).join(", ") || "-"}
+                <td className="px-3 py-3 align-middle text-xs whitespace-normal break-words">
+                  <p className="leading-snug text-foreground">
+                    {product.categories.map(c => c.name).join(", ") || "-"}
+                  </p>
+                  {product.brands.length > 0 && (
+                    <p className="mt-1 inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      <Tag className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{product.brands.map(b => b.name).join(", ")}</span>
+                    </p>
+                  )}
                 </td>
-                <td className="px-4 py-3 align-middle text-muted-foreground">
-                  {product.brands.map(b => b.name).join(", ") || "-"}
-                </td>
-                <td className="px-4 py-3 align-middle text-muted-foreground whitespace-nowrap">
+                <td className="px-3 py-3 align-middle text-xs whitespace-nowrap text-muted-foreground">
                   {new Date(product.dateCreated).toLocaleDateString('id-ID', { year: 'numeric', month: 'short', day: 'numeric' })}
                 </td>
-                <td className="px-4 py-3 align-middle text-right">
+                <td className="px-4 py-3 text-right align-middle">
                   <div className="flex items-center justify-end gap-1">
                     <Tooltip>
                       <TooltipTrigger render={
                         <button
+                          type="button"
                           onClick={() => setQuickEditProduct(product)}
-                          className="flex items-center justify-center h-8 w-8 rounded-full bg-blue-100 text-blue-600 hover:bg-blue-200 transition-colors"
+                          aria-label={`Quick Edit ${product.name}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors hover:bg-primary/20"
                         >
-                          <Pencil className="h-4 w-4" />
+                          <Zap className="h-4 w-4" />
                         </button>
                       } />
                       <TooltipContent>Quick Edit</TooltipContent>
                     </Tooltip>
-                    
+
                     <Tooltip>
                       <TooltipTrigger render={
                         <Link
                           href={formHref(product.id, searchParams.toString())}
-                          className="flex items-center justify-center h-8 w-8 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
+                          aria-label={`Edit detail ${product.name}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
                           <Edit className="h-4 w-4" />
                         </Link>
@@ -896,8 +1083,10 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
                     <Tooltip>
                       <TooltipTrigger render={
                         <button
+                          type="button"
                           onClick={() => setDeleteProduct(product)}
-                          className="flex items-center justify-center h-8 w-8 rounded-full bg-red-100 text-red-600 hover:bg-red-200 transition-colors"
+                          aria-label={`Hapus ${product.name}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-xl bg-destructive/10 text-destructive transition-colors hover:bg-destructive/20"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -913,9 +1102,20 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
       </div>
 
       {/* Mobile Card View */}
-      <div className="md:hidden flex flex-col gap-4">
+      <div className="flex flex-col gap-3 md:hidden">
+        {products.length > 0 && (
+          <label className="flex items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={allOnPageSelected}
+              onChange={toggleAll}
+              className="h-4 w-4 rounded border-input accent-primary"
+            />
+            Pilih semua di halaman ini
+          </label>
+        )}
         {products.length === 0 && (
-          <div className="rounded-xl border border-border bg-background p-8 text-center text-muted-foreground shadow-sm">
+          <div className="rounded-2xl border border-border bg-card p-8 text-center text-muted-foreground shadow-sm">
             Tidak ada produk ditemukan.
           </div>
         )}
@@ -924,41 +1124,36 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
             key={product.id}
             data-product-row={product.id}
             className={cn(
-              "relative flex flex-col gap-3 rounded-xl border p-4 shadow-sm transition-colors duration-700",
+              "relative flex flex-col gap-3 rounded-2xl border p-3.5 shadow-sm transition-colors duration-700",
               highlightedId === product.id
                 ? "border-warning bg-warning/15"
-                : "border-border bg-background",
+                : selected.has(product.id)
+                  ? "border-primary/40 bg-primary/5"
+                  : "border-border/70 bg-card",
             )}
           >
             <div className="flex gap-3">
-              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-md bg-muted border border-border relative">
-                {product.image ? (
-                  <ProductImage src={product.image} alt={product.name} fill sizes="64px" className="object-cover" />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-[10px] text-muted-foreground">No img</div>
-                )}
+              <div className="flex shrink-0 flex-col items-center gap-2">
+                <ProductThumb product={product} size="lg" />
+                <input
+                  type="checkbox"
+                  checked={selected.has(product.id)}
+                  onChange={() => toggle(product.id)}
+                  aria-label={`Pilih ${product.name}`}
+                  className="h-4 w-4 rounded border-input accent-primary"
+                />
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-foreground text-sm leading-tight mb-1">
+              <div className="min-w-0 flex-1">
+                <p className="mb-1.5 text-sm leading-snug font-semibold text-foreground">
                   {product.name}
                 </p>
-                <div className="flex flex-wrap gap-1.5 items-center mb-1">
+                <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                  <StatusBadge status={product.status} />
+                  <StockPill stockStatus={product.stockStatus} />
                   {product.type === "variable" && <VariableBadge count={product.variationCount} />}
-                  <span className={`text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded ${
-                    product.status === 'publish' ? 'bg-green-100 text-green-800' :
-                    product.status === 'draft' ? 'bg-amber-100 text-amber-800' :
-                    product.status === 'private' ? 'bg-slate-100 text-slate-800' :
-                    'bg-muted text-muted-foreground'
-                  }`}>
-                    {product.status}
-                  </span>
-                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    product.stockStatus === 'instock' ? 'bg-brand-green/10 text-brand-green' : 'bg-destructive/10 text-destructive'
-                  }`}>
-                    {product.stockStatus === 'instock' ? 'Tersedia' : 'Habis'}
-                  </span>
+                  {highlightedId === product.id && <JustSavedBadge />}
                 </div>
-                <div className="text-xs text-muted-foreground truncate">
+                <div className="truncate font-mono text-xs text-muted-foreground">
                   SKU: {product.sku || "-"}
                 </div>
                 <FlaggedVariationNote count={product.flaggedVariations["missing-sku"]} label="tanpa SKU" />
@@ -967,123 +1162,45 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
               </div>
             </div>
 
-            <div className="flex items-center justify-between border-t border-border pt-3">
-              <div className="flex-1 max-w-[150px]">
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-0.5">Harga</span>
-                {product.type === "variable" ? (
-                  <VariablePriceCell
-                    product={product}
-                    onOpenQuickEdit={() => setQuickEditProduct(product)}
-                    compact
-                  />
-                ) : editingPriceId === product.id ? (
-                  <div className="flex flex-col gap-1 mt-1">
-                    <input 
-                      type="text" 
-                      placeholder="Normal"
-                      value={editingRegular}
-                      onChange={(e) => {
-                        const raw = e.target.value.replace(/[^0-9]/g, '')
-                        setEditingRegular(raw === "" ? "" : formatRupiah(parseInt(raw)).replace('Rp', '').trim())
-                      }}
-                      className="w-full rounded border px-2 py-1 text-sm font-semibold bg-background text-foreground"
-                    />
-                    <input 
-                      type="text" 
-                      placeholder="Obral"
-                      value={editingSale}
-                      onChange={(e) => {
-                        const raw = e.target.value.replace(/[^0-9]/g, '')
-                        setEditingSale(raw === "" ? "" : formatRupiah(parseInt(raw)).replace('Rp', '').trim())
-                      }}
-                      className="w-full rounded border px-2 py-1 text-sm font-semibold bg-background text-foreground"
-                    />
-                    <div className="flex gap-1 mt-1">
-                      <button 
-                        className="flex-1 bg-primary text-primary-foreground text-xs py-1 rounded"
-                        onClick={() => {
-                          const parsedReg = parseRupiah(editingRegular)
-                          const parsedSale = editingSale.trim() ? parseRupiah(editingSale) : null
-                          if (parsedReg !== Number(product.rawProduct?.regular_price || 0) || parsedSale !== (product.rawProduct?.sale_price ? Number(product.rawProduct.sale_price) : null)) {
-                            setConfirmPriceProduct({
-                              id: product.id, 
-                              name: product.name,
-                              oldRegular: Number(product.rawProduct?.regular_price || 0),
-                              oldSale: Number(product.rawProduct?.sale_price || 0),
-                              newRegular: parsedReg,
-                              newSale: parsedSale
-                            })
-                          }
-                          setEditingPriceId(null)
-                        }}
-                      >OK</button>
-                      <button 
-                        className="flex-1 bg-muted text-muted-foreground text-xs py-1 rounded"
-                        onClick={() => setEditingPriceId(null)}
-                      >Batal</button>
-                    </div>
-                  </div>
-                ) : (
-                  <div 
-                    className="cursor-pointer inline-flex items-center justify-between border-b border-dashed border-muted-foreground/50 pb-0.5 group mt-1"
-                    onClick={() => {
-                      setEditingRegular(String(product.rawProduct?.regular_price || ""))
-                      setEditingSale(String(product.rawProduct?.sale_price || ""))
-                      setEditingPriceId(product.id)
-                    }}
-                    title="Klik untuk ubah harga"
-                  >
-                    <div className="flex flex-col">
-                      {product.rawProduct?.sale_price ? (
-                        <>
-                          <span className="line-through text-muted-foreground text-[10px]">{formatRupiah(Number(product.rawProduct.regular_price))}</span>
-                          <span className="font-bold text-green-600 text-sm">{formatRupiah(Number(product.rawProduct.sale_price))}</span>
-                        </>
-                      ) : (
-                        <span className="font-bold text-foreground text-sm">{formatRupiah(Number(product.rawProduct?.regular_price || 0))}</span>
-                      )}
-                    </div>
-                    <Pencil className="h-3 w-3 ml-2 opacity-50 group-hover:opacity-100 text-muted-foreground transition-opacity shrink-0" />
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center gap-1">
-                <Tooltip>
-                  <TooltipTrigger render={
-                    <button
-                      onClick={() => setQuickEditProduct(product)}
-                      className="flex items-center justify-center h-8 w-8 rounded-full bg-blue-100 text-blue-600 hover:bg-blue-200 transition-colors shadow-sm"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                  } />
-                  <TooltipContent>Quick Edit</TooltipContent>
-                </Tooltip>
+            <div className="rounded-xl bg-muted/40 px-3 py-2">
+              <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Harga</span>
+              {product.type === "variable" ? (
+                <VariablePriceCell
+                  product={product}
+                  onOpenQuickEdit={() => setQuickEditProduct(product)}
+                  compact
+                />
+              ) : editingPriceId === product.id ? (
+                renderInlinePriceEditor(product)
+              ) : (
+                renderPriceDisplay(product, true)
+              )}
+            </div>
 
-                <Tooltip>
-                  <TooltipTrigger render={
-                    <Link
-                      href={formHref(product.id, searchParams.toString())}
-                      className="flex items-center justify-center h-8 w-8 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors shadow-sm"
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Link>
-                  } />
-                  <TooltipContent>Edit Detail</TooltipContent>
-                </Tooltip>
-
-                <Tooltip>
-                  <TooltipTrigger render={
-                    <button
-                      onClick={() => setDeleteProduct(product)}
-                      className="flex items-center justify-center h-8 w-8 rounded-full bg-red-100 text-red-600 hover:bg-red-200 transition-colors shadow-sm"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  } />
-                  <TooltipContent>Hapus Produk</TooltipContent>
-                </Tooltip>
-              </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setQuickEditProduct(product)}
+                className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary/10 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
+              >
+                <Zap className="h-4 w-4" />
+                Quick Edit
+              </button>
+              <Link
+                href={formHref(product.id, searchParams.toString())}
+                aria-label={`Edit detail ${product.name}`}
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <Edit className="h-4 w-4" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setDeleteProduct(product)}
+                aria-label={`Hapus ${product.name}`}
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-destructive/30 bg-destructive/10 text-destructive transition-colors hover:bg-destructive/20"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
             </div>
           </div>
         ))}
@@ -1094,6 +1211,8 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
           product={quickEditProduct}
           categories={rawCategories}
           attributeOptions={attributeOptions}
+          fullFormHref={formHref(quickEditProduct.id, searchParams.toString())}
+          onSaved={markSavedForHighlight}
           onClose={() => setQuickEditProduct(null)}
         />
       )}
@@ -1115,7 +1234,7 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
                 handleDelete()
               }}
               disabled={isDeleting}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive text-white hover:bg-destructive/90"
             >
               {isDeleting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
               Hapus
@@ -1167,6 +1286,13 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
                       setLonjakanHarga({ muatan, peringatan: res.perluKonfirmasi })
                     } else if (res?.error) {
                       setGalatHarga(res.error)
+                    } else {
+                      // Dimuat ulang eksplisit SETELAH penanda dipasang, supaya
+                      // sorotan pasti menyala pada daftar yang sudah berisi
+                      // harga baru — tidak bergantung pada urutan revalidasi
+                      // bawaan server action.
+                      markSavedForHighlight(muatan.id)
+                      router.refresh()
                     }
                   })
                 }
@@ -1221,7 +1347,12 @@ export function ProductDataTable({ products, rawCategories, attributeOptions, ro
                     { konfirmasiLonjakan: true },
                   )
                   setLonjakanHarga(null)
-                  if (res?.error) setGalatHarga(res.error)
+                  if (res?.error) {
+                    setGalatHarga(res.error)
+                  } else {
+                    markSavedForHighlight(tertahan.muatan.id)
+                    router.refresh()
+                  }
                 })
               }}
             >

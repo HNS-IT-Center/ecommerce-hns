@@ -205,6 +205,13 @@ export type ProductInput = {
   /** Daftar varian lengkap. Varian lama yang tak ada di sini akan dihapus. */
   variations?: ProductVariationInput[];
   /**
+   * Urutan pilihan per atribut pembeda, diatur staff dengan drag & drop —
+   * kunci = nama atribut huruf kecil, isi = nilai berurutan. Menentukan urutan
+   * tombol varian di halaman produk. Opsional: tanpa ini urutannya mengikuti
+   * kemunculan pertama di daftar varian. Lihat `lib/utils/variation-value-order.ts`.
+   */
+  variation_value_order?: Record<string, string[]>;
+  /**
    * Persetujuan eksplisit untuk menghapus seluruh varian saat produk bervariasi
    * diubah jadi `type: "simple"`. Dikirim form produk hanya setelah staff
    * melihat peringatannya di dialog konfirmasi.

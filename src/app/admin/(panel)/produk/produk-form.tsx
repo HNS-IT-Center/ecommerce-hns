@@ -21,11 +21,16 @@ import {
   XCircle,
   Tag,
   TriangleAlert,
+  ExternalLink,
+  Save,
+  Package,
+  Globe,
 } from "lucide-react"
 import { productFormSchema, type ProductFormValues } from "@/lib/validators/product"
 import type { ProductCategory, ProductAttributeTaxonomy, SkuConflict } from "@/types/woocommerce"
 import type { Brand } from "@/lib/api/woocommerce/brands"
 import { UnsavedChangesGuard } from "@/components/admin/unsaved-changes-guard"
+import { StickyTopBar } from "@/components/admin/sticky-top-bar"
 import { QRCodeCanvas } from "qrcode.react"
 import { CategoryPicker } from "./category-picker"
 import { AttributeRow } from "./attribute-row"
@@ -39,8 +44,17 @@ import { tautkanKodeAccurateAction } from "./actions"
 import { umumkanTautanOtomatis } from "./umumkan-tautan-otomatis"
 import { PindahSkuButton, bacaBentrokSku } from "./pindah-sku"
 import { announceInvalidProductFields } from "./invalid-fields"
+import {
+  ERROR_CLASS,
+  FIELD_CLASS,
+  FormSection,
+  HINT_CLASS,
+  InvalidFieldsBanner,
+  SegmentedControl,
+  TEXTAREA_CLASS,
+  type SegmentOption,
+} from "./form-section"
 import type { HasilTautDariSku } from "@/lib/api/accurate/price-table"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -87,40 +101,19 @@ type ProdukFormProps = {
 }
 
 const STATUS_OPTIONS = [
-  { value: "publish", label: "Publish", hint: "Langsung tayang di toko", color: "text-success" },
-  { value: "draft", label: "Draft", hint: "Disimpan, belum tayang", color: "text-muted-foreground" },
-  { value: "private", label: "Private", hint: "Tayang, tapi tersembunyi", color: "text-info" },
-] as const
+  { value: "publish", label: "Publish", hint: "Langsung tayang di toko", activeClass: "text-success" },
+  { value: "draft", label: "Draft", hint: "Disimpan, belum tayang", activeClass: "text-muted-foreground" },
+  { value: "private", label: "Private", hint: "Tayang, tapi tersembunyi", activeClass: "text-info" },
+] as const satisfies readonly (SegmentOption<ProductFormValues["status"]> & { hint: string })[]
 
-/** Ukuran teks isian di seluruh form ini. Perlu varian `md:` juga supaya menang
- *  atas `text-base md:text-sm` bawaan komponen Input saat kelasnya digabung. */
-const FIELD_TEXT = "text-xs md:text-xs"
-
-const TEXTAREA_CLASS =
-  "w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-xs outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+const STOCK_OPTIONS = [
+  { value: "instock", label: "Tersedia", icon: CheckCircle2, activeClass: "text-success" },
+  { value: "outofstock", label: "Stok Habis", icon: XCircle, activeClass: "text-destructive" },
+] as const satisfies readonly SegmentOption<ProductFormValues["stockStatus"]>[]
 
 /** Oranye khas Groq — kedua aksi AI di form ini memang ditenagai Groq. */
 const AI_BUTTON_CLASS =
   "gap-1.5 bg-[#F55036]/10 text-[#F55036] hover:bg-[#F55036]/20 dark:bg-[#F55036]/15 dark:text-[#FF8A6B] dark:hover:bg-[#F55036]/25"
-
-function SectionHeading({
-  icon: Icon,
-  title,
-  accent,
-}: {
-  icon: React.ElementType
-  title: string
-  accent: string
-}) {
-  return (
-    <CardTitle className="flex items-center gap-2 text-[15px]">
-      <span className={cn("flex h-7 w-7 items-center justify-center rounded-lg", accent)}>
-        <Icon className="h-4 w-4" />
-      </span>
-      {title}
-    </CardTitle>
-  )
-}
 
 export function ProdukForm({
   categories,
@@ -223,6 +216,7 @@ export function ProdukForm({
   const productType = watch("type")
   const variationAttributes = watch("variationAttributes") ?? []
   const variations = watch("variations") ?? []
+  const variationValueOrder = watch("variationValueOrder")
   const isVariableProduct = productType === "variable"
   // Galat kode Accurate produk baru hanya relevan selama kolomnya tampil —
   // induk bervarian tidak punya kolom itu (kodenya lewat SKU varian).
@@ -456,6 +450,7 @@ export function ProdukForm({
         // sekali — mengirim array kosong justru berarti "hapus semua varian".
         ...(values.type === "variable" && {
           variation_attributes: values.variationAttributes,
+          variation_value_order: values.variationValueOrder ?? {},
           variations: values.variations.map((variation, index) => ({
             id: variation.id,
             attributes: variation.attributes,
@@ -657,6 +652,27 @@ export function ProdukForm({
       : process.env.NEXT_PUBLIC_SITE_URL || ""
   const qrLink = `${siteUrl}/p/${productId}`
 
+  const statusOption = STATUS_OPTIONS.find((opt) => opt.value === status)
+  const sectionLinks = [
+    { id: "seksi-info", label: "Informasi" },
+    { id: "seksi-media", label: "Gambar & Video" },
+    { id: "seksi-harga", label: isVariableProduct ? "Harga & Varian" : "Harga & Stok" },
+    { id: "seksi-spek", label: "Spesifikasi" },
+    { id: "seksi-publikasi", label: "Publikasi" },
+    { id: "seksi-kategori", label: "Kategori & Brand" },
+  ]
+
+  /** Tombol, bukan tautan `#id`: tidak mengubah URL, dan pasti tidak
+   *  disentuh penjaga perubahan-belum-disimpan. */
+  function jumpTo(id: string) {
+    const target = document.getElementById(id)
+    if (!target) return
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" })
+  }
+
+  const saveLabel = isEdit ? "Simpan Perubahan" : "Buat Produk"
+
   return (
     <UnsavedChangesGuard isDirty={isDirty && !isSaving}>
       <form
@@ -664,25 +680,87 @@ export function ProdukForm({
         onSubmit={handleSubmit(onValidated, (formErrors) =>
           announceInvalidProductFields(formErrors, formRef.current, toastManager),
         )}
-        className="space-y-6"
+        // Ruang untuk bilah simpan yang menempel di dasar layar ponsel.
+        className="space-y-5 pb-28 md:pb-0"
       >
-        {/* Bilah aksi di atas & lengket: formulir ini panjang, dan tombol simpan
-            di dasar halaman berarti harus menggulir jauh ke bawah setiap kali
-            ingin menyimpan. */}
-        <div className="sticky top-0 z-30 -mx-1 flex items-center justify-between gap-3 rounded-xl border border-border bg-background/85 px-3 py-2.5 backdrop-blur-md">
-          <p className="text-xs text-muted-foreground">
-            {isDirty ? "Ada perubahan yang belum disimpan." : "Belum ada perubahan."}
-          </p>
-          <div className="flex items-center gap-3">
-            {uploadProgress && (
-              <span className="text-xs text-muted-foreground">{uploadProgress}</span>
-            )}
-            <Button type="submit" disabled={isSaving} className="gap-2">
-              {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-              {isEdit ? "Simpan Perubahan" : "Buat Produk"}
-            </Button>
+        {/* Bilah aksi di atas & lengket (desktop): formulir ini panjang, dan
+            tombol simpan di dasar halaman berarti harus menggulir jauh ke bawah
+            setiap kali ingin menyimpan. Di ponsel perannya diambil bilah bawah.
+            `StickyTopBar`, bukan `sticky` CSS — yang terakhir tidak pernah
+            menempel di panel admin (alasannya di komponen itu). */}
+        <StickyTopBar
+          className="rounded-2xl border border-border/70 bg-background/90 px-3 py-2.5 shadow-sm backdrop-blur-md md:px-4"
+          stuckClassName="rounded-t-none border-t-0 shadow-lg"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
+                  isDirty
+                    ? "bg-warning/15 text-warning"
+                    : "bg-muted text-muted-foreground",
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    isDirty ? "bg-warning" : "bg-muted-foreground/60",
+                  )}
+                />
+                {isDirty ? "Ada perubahan belum disimpan" : "Belum ada perubahan"}
+              </span>
+              {uploadProgress && (
+                <span className="truncate text-xs text-muted-foreground">{uploadProgress}</span>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {isEdit && productId && (
+                // Tab baru: penjaga perubahan-belum-disimpan sengaja tidak
+                // mencegat `_blank`, dan isian di tab ini tetap utuh.
+                <a
+                  href={`/p/${productId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Lihat di toko</span>
+                </a>
+              )}
+              <Button
+                type="submit"
+                disabled={isSaving}
+                className="hidden h-9 gap-2 rounded-xl px-4 md:inline-flex"
+              >
+                {isSaving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                {saveLabel}
+              </Button>
+            </div>
           </div>
-        </div>
+          <InvalidFieldsBanner errors={errors} root={formRef} className="mt-2.5 hidden md:flex" />
+        </StickyTopBar>
+
+        {/* Lompat ke bagian — di ponsel bergeser menyamping. */}
+        <nav
+          aria-label="Bagian formulir"
+          className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0"
+        >
+          {sectionLinks.map((link) => (
+            <button
+              key={link.id}
+              type="button"
+              onClick={() => jumpTo(link.id)}
+              className="shrink-0 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground shadow-sm transition-colors hover:border-primary/40 hover:text-primary"
+            >
+              {link.label}
+            </button>
+          ))}
+        </nav>
 
         {aiWaitSeconds > 0 && (
           <div className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning">
@@ -707,80 +785,39 @@ export function ProdukForm({
           </div>
         )}
 
-        {isEdit && productId && (
-          <Card>
-            <CardContent className="flex items-start gap-4">
-              <div className="shrink-0 rounded-lg bg-white p-2">
-                <QRCodeCanvas
-                  id="product-qr-code"
-                  value={qrLink}
-                  size={350}
-                  level="H"
-                  marginSize={1}
-                  style={{ width: 110, height: 110 }}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+          {/* Kolom utama — isi produk */}
+          <div className="min-w-0 space-y-5">
+            <FormSection
+              id="seksi-info"
+              icon={PackageSearch}
+              title="Informasi Dasar"
+              description="Nama, kode, dan deskripsi yang tampil di toko"
+              accent="bg-primary/10 text-primary"
+              contentClassName="space-y-5"
+            >
+              <div data-field="name">
+                <Label htmlFor="name" className="mb-1.5">
+                  Nama Produk
+                </Label>
+                {/* Textarea 2 baris, bukan input 1 baris: nama produk IT panjang
+                    ("LAPTOP ASUS ROG STRIX G16 i9-13980HX RTX4070 …") dan kalau
+                    hanya satu baris, ujungnya tidak pernah terlihat saat diperiksa. */}
+                <textarea
+                  id="name"
+                  rows={2}
+                  {...register("name", {
+                    setValueAs: (v: unknown) => String(v ?? "").replace(/\s*\n+\s*/g, " ").trim(),
+                  })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.preventDefault()
+                  }}
+                  className={cn(TEXTAREA_CLASS, "resize-none font-medium")}
                 />
+                {errors.name && <p className={ERROR_CLASS}>{errors.name.message}</p>}
               </div>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-primary">
-                  <QrCode className="h-5 w-5" />
-                  <h3 className="text-base font-semibold">QR Code Produk</h3>
-                </div>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Tautan pintar ke produk ini. Tetap berfungsi walau nama/URL produk berubah, karena
-                  memakai ID permanen.
-                </p>
-                <div className="flex items-center gap-3 pt-1">
-                  <Button type="button" variant="secondary" size="sm" onClick={downloadQRCode}>
-                    <Download className="h-3.5 w-3.5" />
-                    Download
-                  </Button>
-                  <code
-                    className="max-w-[200px] truncate rounded bg-muted px-2 py-1 text-[11px]"
-                    title={qrLink}
-                  >
-                    {qrLink}
-                  </code>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_380px]">
-          {/* Kolom Kiri — info utama */}
-          <div className="min-w-0 space-y-6">
-            <Card>
-              <CardHeader>
-                <SectionHeading
-                  icon={PackageSearch}
-                  title="Informasi Dasar"
-                  accent="bg-primary/10 text-primary"
-                />
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div data-field="name">
-                  <Label htmlFor="name" className="mb-1.5">
-                    Nama Produk
-                  </Label>
-                  {/* Textarea 2 baris, bukan input 1 baris: nama produk IT panjang
-                      ("LAPTOP ASUS ROG STRIX G16 i9-13980HX RTX4070 …") dan kalau
-                      hanya satu baris, ujungnya tidak pernah terlihat saat diperiksa. */}
-                  <textarea
-                    id="name"
-                    rows={2}
-                    {...register("name", {
-                      setValueAs: (v: unknown) => String(v ?? "").replace(/\s*\n+\s*/g, " ").trim(),
-                    })}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.preventDefault()
-                    }}
-                    className={cn(TEXTAREA_CLASS, "resize-none")}
-                  />
-                  {errors.name && (
-                    <p className="mt-1 text-[11px] text-destructive">{errors.name.message}</p>
-                  )}
-                </div>
-
+              <div className="grid grid-cols-1 gap-4 rounded-xl bg-muted/30 p-3 sm:p-4">
                 {/* Kode Accurate untuk produk biasa. Induk bervarian hanya
                     mendapat keterangan — kodenya masuk lewat SKU varian (lihat
                     `indukBervarian`). Sama seperti di Quick Edit, isian ini di
@@ -810,9 +847,9 @@ export function ProdukForm({
                     saat menyimpan, jadi mengubah tipe produk tidak
                     menghapusnya. */}
                 {isVariableProduct ? (
-                  <div className="rounded-xl border border-dashed border-input px-3 py-2.5 text-[11px] text-muted-foreground">
+                  <div className="rounded-xl border border-dashed border-input bg-background/60 px-3 py-2.5 text-xs text-muted-foreground">
                     <span className="font-medium text-foreground">SKU</span> diisi per varian —
-                    lihat kolom SKU di tabel varian di bawah.
+                    lihat kolom SKU di daftar varian di bawah.
                   </div>
                 ) : (
                   <div data-field="sku" className="space-y-2">
@@ -825,17 +862,17 @@ export function ProdukForm({
                         />
                         <span>
                           <span className="font-medium text-foreground">SKU sama dengan Kode Accurate</span>
-                          <span className="block text-[11px] text-muted-foreground">
+                          <span className="block text-xs text-muted-foreground">
                             Hilangkan centang kalau SKU-nya berbeda, mis. kode pabrikan.
                           </span>
                         </span>
                       </label>
                     )}
                     {skuDiikutkan ? (
-                      <div className="pl-6.5 text-[11px] text-muted-foreground">
+                      <div className="pl-6.5 text-xs text-muted-foreground">
                         SKU: <span className="font-mono text-foreground">{kodeSah}</span> (ikut
                         otomatis{isEdit ? ", tersimpan saat klik Simpan" : ""})
-                        {errors.sku && <p className="mt-1 text-destructive">{errors.sku.message}</p>}
+                        {errors.sku && <p className={ERROR_CLASS}>{errors.sku.message}</p>}
                       </div>
                     ) : (
                       <div>
@@ -844,14 +881,12 @@ export function ProdukForm({
                         </Label>
                         <Input
                           id="sku"
-                          className={FIELD_TEXT}
+                          className={cn(FIELD_CLASS, "bg-background font-mono")}
                           placeholder="Kosongkan kalau produk ini belum punya SKU"
                           {...register("sku")}
                         />
-                        {errors.sku && (
-                          <p className="mt-1 text-[11px] text-destructive">{errors.sku.message}</p>
-                        )}
-                        <p className="mt-1 text-[11px] text-muted-foreground">
+                        {errors.sku && <p className={ERROR_CLASS}>{errors.sku.message}</p>}
+                        <p className={HINT_CLASS}>
                           Dipakai pemindai barcode dan tautan varian <code>?sku=</code>. Harus unik —
                           tidak boleh sama dengan SKU produk atau varian lain.
                         </p>
@@ -859,469 +894,505 @@ export function ProdukForm({
                     )}
                   </div>
                 )}
+              </div>
 
-                <div>
-                  <Label className="mb-2">Status</Label>
-                  <RadioGroup
-                    value={status}
-                    onValueChange={(val) =>
-                      setValue("status", val as ProductFormValues["status"], { shouldDirty: true })
-                    }
-                    className="flex flex-col gap-2 sm:flex-row sm:gap-3"
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <Label htmlFor="shortDescription">Deskripsi Singkat</Label>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleGenerateShortDescription}
+                    disabled={isGeneratingShort}
+                    className={cn(AI_BUTTON_CLASS, "rounded-lg")}
                   >
-                    {STATUS_OPTIONS.map((opt) => (
-                      <label
-                        key={opt.value}
-                        className={cn(
-                          "flex flex-1 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-colors",
-                          status === opt.value
-                            ? "border-primary bg-primary/5"
-                            : "border-input hover:bg-muted/40"
-                        )}
-                      >
-                        <RadioGroupItem value={opt.value} />
-                        <span>
-                          <span
-                            className={cn(
-                              "block text-xs font-semibold",
-                              status === opt.value && opt.color
-                            )}
-                          >
-                            {opt.label}
-                          </span>
-                          <span className="block text-[11px] text-muted-foreground">{opt.hint}</span>
-                        </span>
-                      </label>
-                    ))}
-                  </RadioGroup>
+                    {isGeneratingShort ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    Buat dengan AI
+                  </Button>
                 </div>
+                <textarea
+                  id="shortDescription"
+                  {...register("shortDescription")}
+                  rows={5}
+                  className={TEXTAREA_CLASS}
+                />
+                <p className={HINT_CLASS}>
+                  Tombol AI meringkas dari Deskripsi Lengkap (Spesifikasi) di bawah.
+                </p>
+              </div>
 
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <Label htmlFor="shortDescription">Deskripsi Singkat</Label>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={handleGenerateShortDescription}
-                      disabled={isGeneratingShort}
-                      className={AI_BUTTON_CLASS}
-                    >
-                      {isGeneratingShort ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Sparkles className="h-3.5 w-3.5" />
-                      )}
-                      Buat dengan AI
-                    </Button>
-                  </div>
-                  <textarea
-                    id="shortDescription"
-                    {...register("shortDescription")}
-                    rows={5}
-                    className={TEXTAREA_CLASS}
-                  />
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    Tombol AI meringkas dari Deskripsi Lengkap (Spesifikasi) di bawah.
-                  </p>
-                </div>
-
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <Label htmlFor="description">Deskripsi Lengkap (Spesifikasi)</Label>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={handleFormatSpecs}
-                      disabled={isFormatting}
-                      className={AI_BUTTON_CLASS}
-                    >
-                      {isFormatting ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Sparkles className="h-3.5 w-3.5" />
-                      )}
-                      Rapikan dengan AI
-                    </Button>
-                  </div>
-                  <RichTextEditor
-                    value={description}
-                    onChange={(html) => setValue("description", html, { shouldDirty: true })}
-                    placeholder="Tulis atau tempel spesifikasi produk di sini…"
-                    emptyPreviewHtml="<p>Belum ada spesifikasi.</p>"
-                  />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <SectionHeading icon={Wallet} title="Harga & Stok" accent="bg-success/10 text-success" />
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <Label className="mb-2">Tipe Produk</Label>
-                  <RadioGroup
-                    value={productType}
-                    onValueChange={(val) =>
-                      setValue("type", val as ProductFormValues["type"], {
-                        shouldDirty: true,
-                        shouldValidate: true,
-                      })
-                    }
-                    className="flex flex-col gap-2 sm:flex-row sm:gap-3"
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <Label htmlFor="description">Deskripsi Lengkap (Spesifikasi)</Label>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleFormatSpecs}
+                    disabled={isFormatting}
+                    className={cn(AI_BUTTON_CLASS, "rounded-lg")}
                   >
-                    {[
-                      { value: "simple", label: "Produk Biasa", hint: "Satu harga, satu stok" },
-                      {
-                        value: "variable",
-                        label: "Produk Bervariasi",
-                        hint: "Punya pilihan (warna/ukuran) dengan harga & stok sendiri",
-                      },
-                    ].map((option) => (
+                    {isFormatting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    Rapikan dengan AI
+                  </Button>
+                </div>
+                <RichTextEditor
+                  value={description}
+                  onChange={(html) => setValue("description", html, { shouldDirty: true })}
+                  placeholder="Tulis atau tempel spesifikasi produk di sini…"
+                  emptyPreviewHtml="<p>Belum ada spesifikasi.</p>"
+                />
+              </div>
+            </FormSection>
+
+            <FormSection
+              id="seksi-media"
+              icon={Images}
+              title="Gambar & Video"
+              description="Gambar pertama jadi gambar utama — seret untuk mengubah urutan"
+              accent="bg-sale-red/10 text-sale-red"
+              contentClassName="space-y-5"
+            >
+              <ImageUploader images={images} onChange={syncImages} />
+              <div className="border-t border-border/70 pt-5">
+                <Label className="mb-1.5">Video Produk (opsional)</Label>
+                <VideoUploader
+                  value={videoUrl}
+                  onChange={(url) => setValue("videoUrl", url, { shouldDirty: true })}
+                />
+              </div>
+            </FormSection>
+
+            <FormSection
+              id="seksi-harga"
+              icon={Wallet}
+              title="Harga & Stok"
+              description={
+                isVariableProduct
+                  ? "Harga & stok diatur per varian"
+                  : "Harga yang tampil ke pelanggan"
+              }
+              accent="bg-success/10 text-success"
+              contentClassName="space-y-5"
+            >
+              <div>
+                <Label className="mb-2">Tipe Produk</Label>
+                <RadioGroup
+                  value={productType}
+                  onValueChange={(val) =>
+                    setValue("type", val as ProductFormValues["type"], {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                  className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3"
+                >
+                  {[
+                    {
+                      value: "simple",
+                      label: "Produk Biasa",
+                      hint: "Satu harga, satu stok",
+                      icon: Package,
+                    },
+                    {
+                      value: "variable",
+                      label: "Produk Bervariasi",
+                      hint: "Punya pilihan (warna/ukuran) dengan harga & stok sendiri",
+                      icon: Layers,
+                    },
+                  ].map((option) => {
+                    const OptionIcon = option.icon
+                    const active = productType === option.value
+                    return (
                       <label
                         key={option.value}
                         className={cn(
-                          "flex flex-1 cursor-pointer items-start gap-2 rounded-lg border p-2.5 transition-colors",
-                          productType === option.value
-                            ? "border-primary bg-primary/5"
-                            : "border-input hover:border-primary/50",
+                          "flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-all",
+                          active
+                            ? "border-primary bg-primary/5 ring-3 ring-primary/10"
+                            : "border-input hover:border-primary/40 hover:bg-muted/30",
                         )}
                       >
-                        <RadioGroupItem value={option.value} className="mt-0.5" />
-                        <span>
-                          <span className="block text-xs font-semibold">{option.label}</span>
-                          <span className="block text-[11px] text-muted-foreground">{option.hint}</span>
+                        <span
+                          className={cn(
+                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                            active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          <OptionIcon className="h-4 w-4" />
                         </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold">{option.label}</span>
+                          <span className="block text-xs text-muted-foreground">{option.hint}</span>
+                        </span>
+                        <RadioGroupItem value={option.value} className="mt-0.5" />
                       </label>
-                    ))}
-                  </RadioGroup>
-                  {isVariableProduct && hasExistingVariations && (
-                    <p className="mt-1.5 text-[11px] text-muted-foreground">
-                      Produk ini punya {existingVariationCount} varian. Kalau diubah jadi Produk Biasa,
-                      semua varian akan dihapus saat disimpan.
-                    </p>
-                  )}
-                  {isRemovingVariations && (
-                    <p className="mt-1.5 flex items-start gap-1.5 text-[11px] font-medium text-destructive">
-                      <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
-                      {existingVariationCount} varian akan dihapus permanen saat disimpan. Isi harga
-                      dan stok produk di bawah — itulah yang dipakai setelah varian hilang.
-                    </p>
-                  )}
-                </div>
-
-                {isVariableProduct && (
-                  <div className="rounded-xl border border-border p-3">
-                    <Label className="mb-2 block">Varian Produk</Label>
-                    <VariationEditor
-                      attributes={variationAttributes}
-                      onAttributesChange={(next) =>
-                        setValue("variationAttributes", next, { shouldDirty: true, shouldValidate: true })
-                      }
-                      variations={variations}
-                      onVariationsChange={(next) =>
-                        setValue("variations", next, { shouldDirty: true, shouldValidate: true })
-                      }
-                      attributeOptions={attributeOptions}
-                      // Hanya gambar yang sudah punya URL: berkas yang masih
-                      // menunggu diunggah belum bisa dirujuk varian.
-                      galleryImages={images
-                        .filter((img) => img.uploadedUrl)
-                        .map((img) => ({ id: img.id, url: img.uploadedUrl! }))}
-                      attributesError={errors.variationAttributes?.message}
-                      variationsError={
-                        Array.isArray(errors.variations)
-                          ? undefined
-                          : errors.variations?.message
-                      }
-                      errors={variationRowErrors}
-                    />
-                  </div>
-                )}
-
-                <div
-                  className={cn(
-                    "grid grid-cols-1 gap-4 sm:grid-cols-2",
-                    // Produk bervariasi tidak punya harga sendiri — harganya nempel
-                    // di tiap varian, dan halaman produk menampilkan "mulai dari"
-                    // varian termurah.
-                    isVariableProduct && "hidden",
-                  )}
-                >
-                  <div data-field="regularPrice">
-                    <Label htmlFor="regularPrice" className="mb-1.5">
-                      Harga Normal
-                    </Label>
-                    <RupiahInput
-                      id="regularPrice"
-                      className={FIELD_TEXT}
-                      value={regularPrice}
-                      onValueChange={(v) =>
-                        setValue("regularPrice", v, { shouldDirty: true, shouldValidate: true })
-                      }
-                    />
-                    {errors.regularPrice && (
-                      <p className="mt-1 text-[11px] text-destructive">
-                        {errors.regularPrice.message}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <Label htmlFor="salePrice" className="mb-1.5">
-                      Harga Obral (opsional)
-                    </Label>
-                    <RupiahInput
-                      id="salePrice"
-                      className={FIELD_TEXT}
-                      value={salePrice}
-                      onValueChange={(v) => setValue("salePrice", v, { shouldDirty: true })}
-                    />
-                  </div>
-                </div>
-
-                {/* Selalu terlihat, tidak lagi muncul-hilang mengikuti Harga
-                    Obral: kolom yang menampakkan diri sendiri membuat orang
-                    mengira fiturnya tidak ada. Dinonaktifkan saja saat belum
-                    relevan, lengkap dengan alasannya. */}
-                <div>
-                  <Label htmlFor="salePriceDateEnd" className="mb-1.5">
-                    Obral Berlaku Sampai (opsional)
-                  </Label>
-                  <Input
-                    id="salePriceDateEnd"
-                    type="date"
-                    disabled={!salePrice}
-                    className={cn(FIELD_TEXT, "w-full sm:w-56")}
-                    {...register("salePriceDateEnd")}
-                  />
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {salePrice
-                      ? "Lewat tanggal ini harga otomatis kembali ke Harga Normal — tanpa perlu diubah manual. Kosongkan kalau obral tidak dibatasi waktu."
-                      : "Isi Harga Obral dulu untuk mengatur batas waktunya."}
+                    )
+                  })}
+                </RadioGroup>
+                {isVariableProduct && hasExistingVariations && (
+                  <p className={HINT_CLASS}>
+                    Produk ini punya {existingVariationCount} varian. Kalau diubah jadi Produk Biasa,
+                    semua varian akan dihapus saat disimpan.
                   </p>
-                </div>
+                )}
+                {isRemovingVariations && (
+                  <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+                    <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
+                    {existingVariationCount} varian akan dihapus permanen saat disimpan. Isi harga
+                    dan stok produk di bawah — itulah yang dipakai setelah varian hilang.
+                  </p>
+                )}
+              </div>
 
+              {isVariableProduct && (
+                <VariationEditor
+                  attributes={variationAttributes}
+                  onAttributesChange={(next) =>
+                    setValue("variationAttributes", next, { shouldDirty: true, shouldValidate: true })
+                  }
+                  variations={variations}
+                  onVariationsChange={(next) =>
+                    setValue("variations", next, { shouldDirty: true, shouldValidate: true })
+                  }
+                  valueOrder={variationValueOrder}
+                  onValueOrderChange={(next) =>
+                    setValue("variationValueOrder", next, { shouldDirty: true })
+                  }
+                  attributeOptions={attributeOptions}
+                  // Hanya gambar yang sudah punya URL: berkas yang masih
+                  // menunggu diunggah belum bisa dirujuk varian.
+                  galleryImages={images
+                    .filter((img) => img.uploadedUrl)
+                    .map((img) => ({ id: img.id, url: img.uploadedUrl! }))}
+                  attributesError={errors.variationAttributes?.message}
+                  variationsError={
+                    Array.isArray(errors.variations)
+                      ? undefined
+                      : errors.variations?.message
+                  }
+                  errors={variationRowErrors}
+                />
+              )}
+
+              <div
+                className={cn(
+                  "grid grid-cols-1 gap-4 sm:grid-cols-2",
+                  // Produk bervariasi tidak punya harga sendiri — harganya nempel
+                  // di tiap varian, dan halaman produk menampilkan "mulai dari"
+                  // varian termurah.
+                  isVariableProduct && "hidden",
+                )}
+              >
+                <div data-field="regularPrice">
+                  <Label htmlFor="regularPrice" className="mb-1.5">
+                    Harga Normal
+                  </Label>
+                  <RupiahInput
+                    id="regularPrice"
+                    className={cn(FIELD_CLASS, "font-semibold")}
+                    value={regularPrice}
+                    onValueChange={(v) =>
+                      setValue("regularPrice", v, { shouldDirty: true, shouldValidate: true })
+                    }
+                  />
+                  {errors.regularPrice && (
+                    <p className={ERROR_CLASS}>{errors.regularPrice.message}</p>
+                  )}
+                </div>
                 <div>
-                  <Label className="mb-2">Ketersediaan Stok</Label>
-                  <RadioGroup
+                  <Label htmlFor="salePrice" className="mb-1.5">
+                    Harga Obral <span className="font-normal text-muted-foreground">(opsional)</span>
+                  </Label>
+                  <RupiahInput
+                    id="salePrice"
+                    className={cn(FIELD_CLASS, "font-semibold text-sale-red")}
+                    value={salePrice}
+                    onValueChange={(v) => setValue("salePrice", v, { shouldDirty: true })}
+                  />
+                </div>
+              </div>
+
+              {/* Selalu terlihat, tidak lagi muncul-hilang mengikuti Harga
+                  Obral: kolom yang menampakkan diri sendiri membuat orang
+                  mengira fiturnya tidak ada. Dinonaktifkan saja saat belum
+                  relevan, lengkap dengan alasannya. */}
+              <div>
+                <Label htmlFor="salePriceDateEnd" className="mb-1.5">
+                  Obral Berlaku Sampai <span className="font-normal text-muted-foreground">(opsional)</span>
+                </Label>
+                <Input
+                  id="salePriceDateEnd"
+                  type="date"
+                  disabled={!salePrice}
+                  className={cn(FIELD_CLASS, "w-full sm:w-60")}
+                  {...register("salePriceDateEnd")}
+                />
+                <p className={HINT_CLASS}>
+                  {salePrice
+                    ? "Lewat tanggal ini harga otomatis kembali ke Harga Normal — tanpa perlu diubah manual. Kosongkan kalau obral tidak dibatasi waktu."
+                    : "Isi Harga Obral dulu untuk mengatur batas waktunya."}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <Label className="mb-1.5">Ketersediaan Stok</Label>
+                  <SegmentedControl
+                    ariaLabel="Ketersediaan stok"
                     value={stockStatus}
-                    onValueChange={(val) =>
-                      setValue("stockStatus", val as ProductFormValues["stockStatus"], {
+                    onChange={(val) =>
+                      setValue("stockStatus", val, {
                         shouldDirty: true,
                       })
                     }
-                    className="flex flex-col gap-2 sm:flex-row sm:gap-3"
-                  >
-                    <label
-                      className={cn(
-                        "flex flex-1 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-colors",
-                        stockStatus === "instock"
-                          ? "border-success bg-success/5"
-                          : "border-input hover:bg-muted/40"
-                      )}
-                    >
-                      <RadioGroupItem value="instock" />
-                      <CheckCircle2
-                        className={cn(
-                          "h-4 w-4",
-                          stockStatus === "instock" ? "text-success" : "text-muted-foreground"
-                        )}
-                      />
-                      <span className="text-xs font-semibold">Tersedia</span>
-                    </label>
-                    <label
-                      className={cn(
-                        "flex flex-1 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-colors",
-                        stockStatus === "outofstock"
-                          ? "border-destructive bg-destructive/5"
-                          : "border-input hover:bg-muted/40"
-                      )}
-                    >
-                      <RadioGroupItem value="outofstock" />
-                      <XCircle
-                        className={cn(
-                          "h-4 w-4",
-                          stockStatus === "outofstock" ? "text-destructive" : "text-muted-foreground"
-                        )}
-                      />
-                      <span className="text-xs font-semibold">Stok Habis</span>
-                    </label>
-                  </RadioGroup>
-
-                  {stockStatus === "instock" && (
-                    <div data-field="stockQuantity" className="mt-3">
-                      <Label htmlFor="stockQuantity" className="mb-1.5">
-                        Jumlah Stok (opsional)
-                      </Label>
-                      {/* `value` dikendalikan eksplisit, bukan diserahkan ke
-                          `register` — lihat catatan yang sama di
-                          quick-edit-modal.tsx. Input di sini komponen Base UI,
-                          yang mengubah `value: undefined` pada input number
-                          menjadi 0, sehingga "belum diisi" tampil sebagai stok
-                          nol. */}
-                      <Input
-                        id="stockQuantity"
-                        type="number"
-                        min={0}
-                        className={FIELD_TEXT}
-                        placeholder="Kosongkan jika tidak dilacak per jumlah"
-                        value={stockQuantity ?? ""}
-                        onChange={(e) =>
-                          setValue(
-                            "stockQuantity",
-                            e.target.value === "" ? undefined : Number(e.target.value),
-                            { shouldDirty: true, shouldValidate: true },
-                          )
-                        }
-                        onWheel={(e) => e.currentTarget.blur()}
-                      />
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Kolom Kanan — kategori, brand & media */}
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <SectionHeading icon={FolderTree} title="Kategori" accent="bg-warning/10 text-warning" />
-              </CardHeader>
-              <CardContent data-field="categoryIds">
-                {errors.categoryIds && (
-                  <p className="mb-1 text-[11px] text-destructive">{errors.categoryIds.message}</p>
-                )}
-                <CategoryPicker
-                  categories={categories}
-                  value={selectedCategoryIds ?? []}
-                  onChange={(ids) =>
-                    setValue("categoryIds", ids, { shouldValidate: true, shouldDirty: true })
-                  }
-                />
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <SectionHeading icon={Tag} title="Brand" accent="bg-info/10 text-info" />
-              </CardHeader>
-              <CardContent>
-                <Combobox
-                  value={brand}
-                  onValueChange={(v) => setValue("brand", v, { shouldDirty: true })}
-                  options={brandOptions}
-                  placeholder="Pilih atau ketik brand baru…"
-                  createHint={(q) => `Brand baru: "${q}"`}
-                  inputClassName={FIELD_TEXT}
-                />
-                <p className="mt-1.5 text-[11px] text-muted-foreground">
-                  Pilih dari brand yang sudah ada, atau ketik nama baru untuk membuatnya.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <SectionHeading
-                  icon={Images}
-                  title="Gambar & Video Produk"
-                  accent="bg-sale-red/10 text-sale-red"
-                />
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <ImageUploader images={images} onChange={syncImages} />
-                <div className="h-px bg-border" />
-                <div>
-                  <Label className="mb-1.5">Video Produk (opsional)</Label>
-                  <VideoUploader
-                    value={videoUrl}
-                    onChange={(url) => setValue("videoUrl", url, { shouldDirty: true })}
+                    options={STOCK_OPTIONS}
+                    className="h-11"
                   />
                 </div>
-              </CardContent>
-            </Card>
+
+                {stockStatus === "instock" && (
+                  <div data-field="stockQuantity">
+                    <Label htmlFor="stockQuantity" className="mb-1.5">
+                      Jumlah Stok <span className="font-normal text-muted-foreground">(opsional)</span>
+                    </Label>
+                    {/* `value` dikendalikan eksplisit, bukan diserahkan ke
+                        `register` — lihat catatan yang sama di
+                        quick-edit-modal.tsx. Input di sini komponen Base UI,
+                        yang mengubah `value: undefined` pada input number
+                        menjadi 0, sehingga "belum diisi" tampil sebagai stok
+                        nol. */}
+                    <Input
+                      id="stockQuantity"
+                      type="number"
+                      min={0}
+                      className={FIELD_CLASS}
+                      placeholder="Kosongkan jika tidak dilacak"
+                      value={stockQuantity ?? ""}
+                      onChange={(e) =>
+                        setValue(
+                          "stockQuantity",
+                          e.target.value === "" ? undefined : Number(e.target.value),
+                          { shouldDirty: true, shouldValidate: true },
+                        )
+                      }
+                      onWheel={(e) => e.currentTarget.blur()}
+                    />
+                  </div>
+                )}
+              </div>
+            </FormSection>
+
+            {/* Atribut di kolom utama — barisnya butuh dua dropdown
+                bersebelahan, yang tidak muat di kolom samping. */}
+            <FormSection
+              id="seksi-spek"
+              icon={Layers}
+              title="Spesifikasi Produk"
+              description="Berlaku untuk semua varian"
+              accent="bg-info/10 text-info"
+              contentClassName="space-y-2.5"
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-lg"
+                  onClick={() => append({ name: "", values: [] })}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Tambah Atribut</span>
+                  <span className="sm:hidden">Tambah</span>
+                </Button>
+              }
+            >
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Spesifikasi berlaku untuk <strong>semua varian</strong> produk ini — mis. &ldquo;DDR 5&rdquo;
+                atau &ldquo;16 GB&rdquo;, yang sama di tiap pilihan warna.
+              </p>
+
+              {/* Atribut pembeda varian ikut ditampilkan tapi dikunci.
+                  Menyembunyikannya sama sekali membuat admin bingung kenapa WARNA
+                  "tidak ada" di spesifikasi padahal tampil di halaman produk;
+                  membiarkannya bisa diedit membuat dua sumber kebenaran yang akan
+                  berselisih dengan tabel varian. */}
+              {isVariableProduct && variationAttributes.length > 0 && (
+                <div className="rounded-xl border border-info/30 bg-info/5 px-3 py-2.5">
+                  <p className="mb-1.5 text-xs font-semibold text-info">
+                    Dipakai sebagai pembeda varian
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {variationAttributes.map((name) => (
+                      <span
+                        key={name}
+                        className="inline-flex items-center gap-1 rounded-full bg-info/10 px-2.5 py-1 text-xs font-medium text-info"
+                      >
+                        <Lock className="h-3 w-3" />
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Nilainya diatur per varian di bagian <strong>Harga &amp; Stok</strong> di atas, jadi
+                    tidak bisa diubah dari sini.
+                  </p>
+                </div>
+              )}
+
+              {fields.length === 0 && (
+                <p className="rounded-xl border border-dashed border-input px-3 py-4 text-center text-xs text-muted-foreground">
+                  Belum ada spesifikasi. Klik &quot;Tambah Atribut&quot; untuk menambahkan.
+                </p>
+              )}
+              {fields.map((field, index) => (
+                <div
+                  key={field.id}
+                  data-field={`attributes.${index}`}
+                  className="rounded-xl bg-muted/30 p-2"
+                >
+                  <AttributeRow
+                    name={watch(`attributes.${index}.name`) ?? ""}
+                    values={watch(`attributes.${index}.values`) ?? []}
+                    onNameChange={(v) =>
+                      setValue(`attributes.${index}.name`, v, { shouldDirty: true })
+                    }
+                    onValuesChange={(v) =>
+                      setValue(`attributes.${index}.values`, v, { shouldDirty: true })
+                    }
+                    onRemove={() => remove(index)}
+                    // Atribut yang sudah jadi pembeda varian dikeluarkan dari saran,
+                    // supaya admin tidak memilihnya lagi di sini dan membuat nilai
+                    // spesifikasi yang bertabrakan dengan nilai per varian.
+                    attributeOptions={selectableAttributeOptions}
+                  />
+                </div>
+              ))}
+            </FormSection>
+          </div>
+
+          {/* Kolom samping — publikasi, kategori, brand. Sengaja TIDAK
+              lengket: pemilih kategori tinggi dan akan terpotong. */}
+          <div className="min-w-0 space-y-5">
+            <FormSection
+              id="seksi-publikasi"
+              icon={Globe}
+              title="Publikasi"
+              description={statusOption?.hint}
+              accent="bg-primary/10 text-primary"
+              contentClassName="space-y-4"
+            >
+              <SegmentedControl
+                ariaLabel="Status produk"
+                value={status}
+                onChange={(val) => setValue("status", val, { shouldDirty: true })}
+                options={STATUS_OPTIONS}
+              />
+
+              {isEdit && productId && (
+                <div className="flex items-start gap-3 rounded-xl bg-muted/40 p-3">
+                  <div className="shrink-0 rounded-lg bg-white p-1.5 shadow-sm">
+                    <QRCodeCanvas
+                      id="product-qr-code"
+                      value={qrLink}
+                      size={350}
+                      level="H"
+                      marginSize={1}
+                      style={{ width: 84, height: 84 }}
+                    />
+                  </div>
+                  <div className="min-w-0 space-y-1.5">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold">
+                      <QrCode className="h-3.5 w-3.5 text-primary" />
+                      QR Code Produk
+                    </p>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      Tetap berfungsi walau nama/URL berubah — memakai ID permanen.
+                    </p>
+                    <code
+                      className="block truncate rounded bg-background px-1.5 py-0.5 text-[11px]"
+                      title={qrLink}
+                    >
+                      {qrLink}
+                    </code>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="h-7 rounded-lg"
+                      onClick={downloadQRCode}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </FormSection>
+
+            <FormSection
+              id="seksi-kategori"
+              icon={FolderTree}
+              title="Kategori"
+              description="Pilih minimal satu"
+              accent="bg-warning/10 text-warning"
+              contentProps={{ "data-field": "categoryIds" }}
+            >
+              {errors.categoryIds && (
+                <p className="mb-2 text-xs font-medium text-destructive">{errors.categoryIds.message}</p>
+              )}
+              <CategoryPicker
+                categories={categories}
+                value={selectedCategoryIds ?? []}
+                onChange={(ids) =>
+                  setValue("categoryIds", ids, { shouldValidate: true, shouldDirty: true })
+                }
+              />
+            </FormSection>
+
+            <FormSection icon={Tag} title="Brand" accent="bg-info/10 text-info">
+              <Combobox
+                value={brand}
+                onValueChange={(v) => setValue("brand", v, { shouldDirty: true })}
+                options={brandOptions}
+                placeholder="Pilih atau ketik brand baru…"
+                createHint={(q) => `Brand baru: "${q}"`}
+                inputClassName={FIELD_CLASS}
+              />
+              <p className={HINT_CLASS}>
+                Pilih dari brand yang sudah ada, atau ketik nama baru untuk membuatnya.
+              </p>
+            </FormSection>
           </div>
         </div>
 
-        {/* Atribut melebar penuh di bawah kedua kolom — barisnya butuh dua
-            dropdown bersebelahan, yang tidak muat di kolom kanan. */}
-        <Card>
-          <CardHeader className="flex-row items-center justify-between">
-            <SectionHeading icon={Layers} title="Spesifikasi Produk" accent="bg-info/10 text-info" />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => append({ name: "", values: [] })}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Tambah Atribut
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
-              Spesifikasi berlaku untuk <strong>semua varian</strong> produk ini — mis. &ldquo;DDR 5&rdquo;
-              atau &ldquo;16 GB&rdquo;, yang sama di tiap pilihan warna.
+        {/* Bilah simpan ponsel: menempel di dasar layar, jempol tidak perlu
+            menggulir balik ke atas. Masih di dalam <form>, jadi tombolnya
+            submit biasa — jalurnya sama persis dengan tombol desktop. */}
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.25)] backdrop-blur-md md:hidden">
+          <InvalidFieldsBanner errors={errors} root={formRef} className="mb-2" />
+          <div className="flex items-center gap-3">
+            <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+              {uploadProgress ?? (isDirty ? "Ada perubahan belum disimpan" : "Belum ada perubahan")}
             </p>
-
-            {/* Atribut pembeda varian ikut ditampilkan tapi dikunci.
-                Menyembunyikannya sama sekali membuat admin bingung kenapa WARNA
-                "tidak ada" di spesifikasi padahal tampil di halaman produk;
-                membiarkannya bisa diedit membuat dua sumber kebenaran yang akan
-                berselisih dengan tabel varian. */}
-            {isVariableProduct && variationAttributes.length > 0 && (
-              <div className="rounded-xl border border-info/30 bg-info/5 px-3 py-2.5">
-                <p className="mb-1.5 text-[11px] font-semibold text-info">
-                  Dipakai sebagai pembeda varian
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {variationAttributes.map((name) => (
-                    <span
-                      key={name}
-                      className="inline-flex items-center gap-1 rounded-md bg-info/10 px-2 py-1 text-[11px] font-medium text-info"
-                    >
-                      <Lock className="h-3 w-3" />
-                      {name}
-                    </span>
-                  ))}
-                </div>
-                <p className="mt-1.5 text-[11px] text-muted-foreground">
-                  Nilainya diatur per varian di bagian <strong>Harga &amp; Stok</strong> di atas, jadi
-                  tidak bisa diubah dari sini.
-                </p>
-              </div>
-            )}
-
-            {fields.length === 0 && (
-              <p className="rounded-xl border border-dashed border-input px-3 py-3 text-center text-xs text-muted-foreground">
-                Belum ada spesifikasi. Klik &quot;Tambah Atribut&quot; untuk menambahkan.
-              </p>
-            )}
-            {fields.map((field, index) => (
-              <div key={field.id} data-field={`attributes.${index}`}>
-              <AttributeRow
-                name={watch(`attributes.${index}.name`) ?? ""}
-                values={watch(`attributes.${index}.values`) ?? []}
-                onNameChange={(v) =>
-                  setValue(`attributes.${index}.name`, v, { shouldDirty: true })
-                }
-                onValuesChange={(v) =>
-                  setValue(`attributes.${index}.values`, v, { shouldDirty: true })
-                }
-                onRemove={() => remove(index)}
-                // Atribut yang sudah jadi pembeda varian dikeluarkan dari saran,
-                // supaya admin tidak memilihnya lagi di sini dan membuat nilai
-                // spesifikasi yang bertabrakan dengan nilai per varian.
-                attributeOptions={selectableAttributeOptions}
-              />
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
+            <Button type="submit" disabled={isSaving} className="h-11 gap-2 rounded-xl px-5">
+              {isSaving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              {saveLabel}
+            </Button>
+          </div>
+        </div>
       </form>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>

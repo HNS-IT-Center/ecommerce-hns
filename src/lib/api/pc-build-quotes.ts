@@ -549,6 +549,8 @@ async function priceQuoteSelections(
 async function currentPrebuildDiscount(prebuildId: string, normalTotal: number): Promise<number> {
   const [{ getPcPrebuildConfig }, { isPrebuildDiscountActive, applicablePrebuildDiscount }] =
     await Promise.all([import("@/lib/pc-prebuild/config"), import("@/lib/pc-prebuild/discount")])
+  // Termasuk paket DRAF: quotation yang sudah terbit tidak gugur potongannya
+  // hanya karena paketnya ditarik dari situs (docs/11-pc-prebuild.md §19).
   const preset = (await getPcPrebuildConfig()).presets.find((p) => p.id === prebuildId)
   if (!preset || !isPrebuildDiscountActive(preset.discount, Date.now())) return 0
   return applicablePrebuildDiscount(preset.discount.amount, normalTotal)
@@ -588,6 +590,9 @@ export async function issuePrebuildQuotation(
     ])
 
   const config = await getPcPrebuildConfig()
+  // Draf BOLEH diterbitkan quotation-nya: jalur ini khusus staff ber-izin
+  // `quotation-terbit` (lihat `issuePrebuildQuotationAction`), dan staff memang
+  // bisa membuka paket draf sebagai pratinjau.
   const preset = config.enabled ? config.presets.find((p) => p.id === presetId) : undefined
   if (!preset) return { ok: false, error: "Paket ini sudah tidak tersedia." }
 

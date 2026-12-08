@@ -6,7 +6,7 @@ import { PrebuildDeck } from "@/features/pc-prebuild/components/prebuild-deck"
 import { toPrebuildView } from "@/features/pc-prebuild/lib/to-view"
 import { getPcBuilderConfig } from "@/lib/pc-builder/config"
 import { parsePrebuildCategory } from "@/lib/pc-prebuild/category"
-import { getPcPrebuildConfig, getPcPrebuildGames } from "@/lib/pc-prebuild/config"
+import { getPcPrebuildConfig, getPcPrebuildGames, publishedPresets } from "@/lib/pc-prebuild/config"
 import { resolvePrebuildPresets } from "@/lib/pc-prebuild/resolve"
 import { getStockDisplayMode } from "@/lib/api/stock-display"
 
@@ -44,7 +44,9 @@ export default async function PcPrebuildPage({ searchParams }: Props) {
 
   const [steps, games] = await Promise.all([getPcBuilderConfig(), getPcPrebuildGames()])
   const stockDisplayMode = await getStockDisplayMode()
-  const resolved = await resolvePrebuildPresets(config.presets, steps, stockDisplayMode)
+  // Draf tidak pernah masuk daftar, bahkan untuk staff — pratinjaunya lewat
+  // halaman paketnya sendiri, supaya daftar ini selalu persis yang dilihat pelanggan.
+  const resolved = await resolvePrebuildPresets(publishedPresets(config), steps, stockDisplayMode)
   const views = resolved.map((preset) => toPrebuildView(preset, steps))
 
   return (

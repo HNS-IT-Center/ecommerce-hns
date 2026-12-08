@@ -1,90 +1,52 @@
 "use client"
 
-import { useState } from "react"
-
 import { useCartStore, type CartItem } from "@/store/cart"
 import {
   groupCartItems,
   groupLines,
-  groupDiscount,
-  groupTotal,
-  groupsTotal,
   isGroupBlocked,
-  type BundleDiscountOf,
   type CartGroup,
 } from "@/lib/cart/grouping"
 import { formatRupiah } from "@/lib/utils"
-import { MessageCircle, PackageOpen, ShoppingBag, TriangleAlert } from "lucide-react"
+import { Loader2, MessageCircle, PackageOpen, ShoppingBag, TriangleAlert } from "lucide-react"
 import Link from "next/link"
 import { buttonVariants } from "@/components/ui/button"
 import { ProductImage } from "@/components/ui/product-image"
+import { PricePending } from "@/components/shared/price-pending"
+import { useCatalogPricing } from "../hooks/use-catalog-pricing"
 import { WhatsAppOrderButton } from "./whatsapp-order-button"
+
+const terpilih = (item: CartItem) => item.selected !== false
 
 export function CheckoutView() {
   const { items } = useCartStore()
 
   /**
-   * Harga menurut katalog, terisi setelah tombol WhatsApp membacanya.
+   * Harga dibaca dari katalog SAAT HALAMAN DIBUKA — dulu baru saat tombol
+   * WhatsApp ditekan, sehingga sampai saat itu seluruh halaman menampilkan
+   * angka dari localStorage, yang bisa disunting dan tetap tampil setelah
+   * halaman dimuat ulang. Sekarang keranjang tidak menyimpan harga sama sekali
+   * (store/cart.ts); selama server belum menjawab yang tampil placeholder.
    *
-   * null = katalog belum dibaca, jadi yang tampil masih angka keranjang.
-   * Begitu terisi, ia menggantikan angka keranjang di SELURUH halaman — baris
-   * per barang maupun ringkasan. Mengoreksi totalnya saja akan membuat
-   * penjumlahan di layar tidak cocok, yang justru memindahkan masalahnya.
+   * Tombol WhatsApp membaca katalog lagi saat ditekan, dan hasilnya diserahkan
+   * ke hook yang SAMA (`adopt`) — jadi ringkasan selalu menampilkan angka yang
+   * sama dengan yang dikirim ke CS.
    */
-  const [catalogPricing, setCatalogPricing] = useState<{
-    total: number
-    unitPriceByCartItemId: Record<string, number>
-    unavailableCartItemIds: string[]
-    bundleDiscountByKey: Record<string, number>
-  } | null>(null)
+  const { pricing, pricer, loading, error, refresh, adopt, lastSeen } = useCatalogPricing({
+    auto: true,
+    filter: terpilih,
+  })
 
-  // Only show selected items
-  const selectedItems = items.filter(item => item.selected !== false)
-  /** Harga satuan yang ditampilkan: katalog kalau sudah dibaca, keranjang kalau belum. */
-  const unitPriceOf = (item: CartItem) =>
-    catalogPricing?.unitPriceByCartItemId[item.id] ?? item.price
-
-  const isUnavailable = (item: { id: string }) =>
-    catalogPricing?.unavailableCartItemIds.includes(item.id) ?? false
-
-  /** Potongan paket: menurut konfigurasi kalau sudah dibaca, yang tersimpan kalau belum. */
-  const discountOf: BundleDiscountOf = (group) =>
-    catalogPricing?.bundleDiscountByKey[group.key] ?? group.discount
-
+  const selectedItems = items.filter(terpilih)
   const groups = groupCartItems(selectedItems)
-  const takTersedia = catalogPricing?.unavailableCartItemIds ?? []
+  const takTersedia = pricer.unavailableCartItemIds
 
   /**
-   * Total menurut angka yang tersimpan di keranjang — harga satuan dan potongan
-   * paket — sebagai pembanding `priceWasCorrected`. Dulu `getSelectedTotalPrice()`
-   * milik store, yang tidak tahu soal potongan paket: setiap keranjang berisi
-   * paket berpotongan akan selalu dinyatakan "disesuaikan".
+   * Dijumlahkan dari kelompok yang sedang tampil lewat `pricer` — `undefined`
+   * selama satu baris pun belum diketahui harganya, dan ringkasan menggambar
+   * placeholder alih-alih total sebagian. Lihat `createCartPricer`.
    */
-  const cartTotal = groupsTotal(groups, (item) => item.price)
-
-  /**
-   * Dijumlahkan dari kelompok yang sedang tampil, BUKAN diambil dari
-   * `catalogPricing.total`.
-   *
-   * `catalogPricing` adalah potret dari detik tombol WhatsApp ditekan, dan ia
-   * tidak diperbarui sesudahnya. Keranjang masih bisa berubah selagi halaman
-   * ini terbuka — lewat panel keranjang, atau dari tab lain yang berbagi
-   * localStorage yang sama. Kalau totalnya diambil dari potret itu, ringkasan
-   * akan membeku sementara baris-barisnya (yang memakai `unitPriceOf`) ikut
-   * berubah, dan pelanggan melihat dua angka yang tidak cocok satu sama lain.
-   *
-   * Sama alasannya dengan `/cart` dan panel `/build-pc` — lihat
-   * `groupsTotal` di lib/cart/grouping.ts.
-   */
-  const displayedTotal = groupsTotal(groups, unitPriceOf, takTersedia, discountOf)
-
-  /**
-   * Dibandingkan terhadap total menurut harga keranjang. Kalau katalog sudah
-   * dibaca dan angkanya bergeser, sebabnya disebutkan — bukan angkanya diganti
-   * diam-diam.
-   */
-  const priceWasCorrected =
-    catalogPricing !== null && displayedTotal !== cartTotal
+  const displayedTotal = pricer.groupsTotal(groups)
 
   // Barang yang sudah tidak terbit tidak ikut dihitung — ia juga tidak ikut
   // dikirim ke CS. Untuk paket, satu komponen yang hilang menahan SELURUH
@@ -135,16 +97,16 @@ export function CheckoutView() {
                   key={group.key}
                   group={group}
                   blocked={isGroupBlocked(group, takTersedia)}
-                  isUnavailable={isUnavailable}
-                  total={groupTotal(group, unitPriceOf, discountOf)}
-                  discount={groupDiscount(group, unitPriceOf, discountOf)}
+                  isUnavailable={pricer.isUnavailable}
+                  total={pricer.groupTotal(group)}
+                  discount={pricer.groupDiscount(group)}
                 />
               ) : (
                 <ItemSummary
                   key={group.key}
                   item={group.item}
-                  unitPrice={unitPriceOf(group.item)}
-                  unavailable={isUnavailable(group.item)}
+                  unitPrice={pricer.unitPriceOf(group.item)}
+                  unavailable={pricer.isUnavailable(group.item)}
                 />
               )
             )}
@@ -177,7 +139,10 @@ export function CheckoutView() {
               yang menjelaskan caranya, dan penjelasan tanpa tombol membuat
               halaman ini jalan buntu bagi orang yang sudah siap membayar. */}
           <div className="mt-6 w-full max-w-sm">
-            <WhatsAppOrderButton onPriced={setCatalogPricing} />
+            <WhatsAppOrderButton
+              lastSeen={lastSeen}
+              onPriced={(hasil) => adopt(hasil, selectedItems)}
+            />
           </div>
         </div>
       </div>
@@ -189,7 +154,9 @@ export function CheckoutView() {
           <div className="mt-6 space-y-4">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Total Harga ({totalUnits} Barang)</span>
-              <span className="font-medium">{formatRupiah(displayedTotal)}</span>
+              <span className="font-medium">
+                {displayedTotal === undefined ? <PricePending /> : formatRupiah(displayedTotal)}
+              </span>
             </div>
 
             <div className="my-4 border-t border-dashed" />
@@ -197,13 +164,34 @@ export function CheckoutView() {
             <div className="flex justify-between">
               <span className="font-bold">Total Belanja</span>
               <span className="text-lg font-extrabold text-sale-red">
-                {formatRupiah(displayedTotal)}
+                {displayedTotal === undefined ? (
+                  <PricePending className="w-28" />
+                ) : (
+                  formatRupiah(displayedTotal)
+                )}
               </span>
             </div>
 
-            {/* Muncul hanya kalau katalog memang mengubah angkanya. Menyebut
-                sebabnya, bukan sekadar mengganti angka diam-diam. */}
-            {priceWasCorrected && (
+            {/* Kegagalan disebut terus terang, dengan jalan keluarnya. Tombol
+                WhatsApp tetap bisa dipakai — ia membaca harganya sendiri. */}
+            {error && !loading && (
+              <p className="text-xs leading-relaxed text-sale-red">
+                {error}{" "}
+                <button type="button" onClick={() => void refresh()} className="font-semibold underline">
+                  Coba lagi
+                </button>
+              </p>
+            )}
+            {loading && pricing !== null && (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                Memeriksa harga terbaru…
+              </p>
+            )}
+            {/* Muncul hanya kalau katalog memang mengubah angka yang SUDAH
+                dilihat pelanggan di sesi ini. Menyebut sebabnya, bukan
+                sekadar mengganti angka diam-diam. */}
+            {!loading && pricing && pricing.changes.length > 0 && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 Total disesuaikan dengan harga terbaru di katalog.
               </p>
@@ -225,7 +213,8 @@ function ItemSummary({
   unavailable,
 }: {
   item: CartItem
-  unitPrice: number
+  /** `undefined` = harga belum datang dari server. */
+  unitPrice: number | undefined
   unavailable: boolean
 }) {
   return (
@@ -250,12 +239,8 @@ function ItemSummary({
               <p className="mt-1 text-sm text-muted-foreground">{item.variationLabel}</p>
             )}
             <p className="mt-2 text-sm">
-              {item.quantity} x {formatRupiah(unitPrice)}
-              {unitPrice !== item.price && (
-                <span className="ml-2 text-muted-foreground line-through">
-                  {formatRupiah(item.price)}
-                </span>
-              )}
+              {item.quantity} x{" "}
+              {unavailable ? "—" : unitPrice === undefined ? <PricePending /> : formatRupiah(unitPrice)}
             </p>
             {unavailable && (
               <p className="mt-1 text-sm font-semibold text-sale-red">
@@ -264,7 +249,13 @@ function ItemSummary({
             )}
           </div>
           <div className="text-right font-bold text-foreground">
-            {unavailable ? "—" : formatRupiah(unitPrice * item.quantity)}
+            {unavailable ? (
+              "—"
+            ) : unitPrice === undefined ? (
+              <PricePending />
+            ) : (
+              formatRupiah(unitPrice * item.quantity)
+            )}
           </div>
         </div>
       </div>
@@ -290,11 +281,12 @@ function BundleSummary({
   group: Extract<CartGroup, { kind: "bundle" }>
   blocked: boolean
   isUnavailable: (item: { id: string }) => boolean
-  /** Setelah potongan paket. */
-  total: number
+  /** Setelah potongan paket. `undefined` = harga belum datang dari server. */
+  total: number | undefined
   /** Potongan paket untuk seluruh jumlah paket; 0 = tidak ada. */
-  discount: number
+  discount: number | undefined
 }) {
+  const adaPotongan = discount !== undefined && discount > 0 && !blocked
   return (
     <div className="p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -314,13 +306,15 @@ function BundleSummary({
         </div>
 
         <div className="text-right">
-          {discount > 0 && !blocked && (
+          {adaPotongan && total !== undefined && (
             <p className="text-xs text-muted-foreground line-through">
               {formatRupiah(total + discount)}
             </p>
           )}
-          <p className="font-bold text-foreground">{blocked ? "—" : formatRupiah(total)}</p>
-          {discount > 0 && !blocked && (
+          <p className="font-bold text-foreground">
+            {blocked ? "—" : total === undefined ? <PricePending /> : formatRupiah(total)}
+          </p>
+          {adaPotongan && (
             <p className="text-[11px] font-semibold text-brand-green">
               Potongan paket {formatRupiah(discount)}
             </p>

@@ -18,7 +18,7 @@ import {
 } from "@/lib/pc-builder/require-rules"
 import { summarizeBuildSavings } from "@/lib/pc-builder/savings"
 import { formatRupiah } from "@/lib/utils"
-import { fetchBuilderProducts } from "../actions"
+import { fetchBuilderProducts, fetchBuilderProductsByIds } from "../actions"
 import { saveBuildAction, updateSavedBuildAction } from "../actions-save"
 import { useBuilderCatalogPricing } from "../hooks/use-builder-catalog-pricing"
 import { useIsHydrated } from "@/hooks/use-is-hydrated"
@@ -27,6 +27,7 @@ import {
   UnavailableNotice,
   UnverifiedPriceNotice,
 } from "@/components/shared/price-change-notice"
+import { PricePending } from "@/components/shared/price-pending"
 import { ProductCardBuilder, type SelectedVariationLine } from "@/components/shared/product-card-builder"
 import { VariationPickerDialog } from "./variation-picker-dialog"
 import { BuilderQuickViewDialog } from "./builder-quick-view-dialog"
@@ -360,9 +361,11 @@ export function DynamicBuilderView({
   } = useBuilderCatalogPricing({ auto: true })
 
   /**
-   * Selagi katalog belum terbaca, yang tampil adalah harga dari localStorage —
-   * persis angka yang berpotensi basi. Karena itu setiap tempat yang memakai
-   * fallback ini WAJIB berdampingan dengan `UnverifiedPriceNotice`.
+   * Sejak 7 Desember 2026 localStorage tidak menyimpan harga: pilihan yang
+   * dipulihkan dari sana bertanda `unpriced`, dan selama katalog belum
+   * menjawab, `unitPriceOf` mengembalikan `undefined` → placeholder. Pilihan
+   * yang ditambahkan di sesi ini memakai harga kartu yang baru saja diambil
+   * dari server (`hargaBerlaku` di `features/builder/actions.ts`).
    */
   /**
    * Urutannya penting di Mode Revisi.
@@ -378,10 +381,14 @@ export function DynamicBuilderView({
   const hargaRevisiAktif =
     revisionLoad && !pakaiHargaTerbaru ? revisionLoad.hargaSnapshot : null
 
-  const unitPriceOf = (product: { id: number; price: number }) =>
+  const unitPriceOf = (product: {
+    id: number
+    price: number
+    unpriced?: true
+  }): number | undefined =>
     hargaRevisiAktif?.[Number(product.id)] ??
     pricing?.unitPriceByProductId[Number(product.id)] ??
-    product.price
+    (product.unpriced ? undefined : product.price)
 
   /**
    * Harga normal pasangan `unitPriceOf` — urutan sumbernya SAMA PERSIS, supaya
@@ -486,11 +493,23 @@ export function DynamicBuilderView({
       ? "loading"
       : "pending"
 
-  const displayedTotal = sumBuilderSelections(
-    selections,
-    (sel) => unitPriceOf(sel.product),
-    (sel) => isUnavailable(sel.product)
+  /**
+   * `undefined` selama SATU komponen pun belum punya harga dari server — total
+   * yang dijumlahkan dari sebagian komponen terlihat sah padahal kurang, jadi
+   * yang tampil placeholder, bukan angka itu.
+   */
+  const semuaHargaDiketahui = Object.values(selections).every(
+    (v) =>
+      !Array.isArray(v) ||
+      v.every((sel) => isUnavailable(sel.product) || unitPriceOf(sel.product) !== undefined)
   )
+  const displayedTotal = semuaHargaDiketahui
+    ? sumBuilderSelections(
+        selections,
+        (sel) => unitPriceOf(sel.product) ?? 0,
+        (sel) => isUnavailable(sel.product)
+      )
+    : undefined
 
   /**
    * "Total sebelum diskon" & "Anda hemat" — rumusnya di `lib/pc-builder/savings.ts`,
@@ -504,21 +523,25 @@ export function DynamicBuilderView({
    * terbaca (`pending`) tetap dihitung — data harganya baru saja diambil dari
    * server saat ia dipilih (`hargaBerlaku` di `features/builder/actions.ts`).
    */
-  const buildSavings = summarizeBuildSavings(
-    Object.values(selections).flatMap((stepSels) =>
-      Array.isArray(stepSels)
-        ? stepSels
-            .filter((sel) => !isUnavailable(sel.product))
-            .map((sel) => ({
-              price: unitPriceOf(sel.product),
-              regularPrice: regularPriceOf(sel.product),
-              quantity: sel.quantity,
-            }))
-        : []
-    ),
-    displayedTotal
-  )
+  const buildSavings =
+    displayedTotal === undefined
+      ? null
+      : summarizeBuildSavings(
+          Object.values(selections).flatMap((stepSels) =>
+            Array.isArray(stepSels)
+              ? stepSels
+                  .filter((sel) => !isUnavailable(sel.product))
+                  .map((sel) => ({
+                    price: unitPriceOf(sel.product) ?? 0,
+                    regularPrice: regularPriceOf(sel.product),
+                    quantity: sel.quantity,
+                  }))
+              : []
+          ),
+          displayedTotal
+        )
   const showSavings =
+    buildSavings !== null &&
     buildSavings.savings > 0 &&
     pricing !== null &&
     !(priceUnverified && unverifiedState !== "pending")
@@ -602,6 +625,31 @@ export function DynamicBuilderView({
 
     hydrateSelections(presetLoad.selections)
   }, [mounted, presetLoad, hydrateSelections])
+
+  /**
+   * Pilihan yang dipulihkan dari localStorage dibaca ulang dari server SEKALI
+   * setelah hydration — harganya tidak disimpan (`unpriced`), begitu pula harga
+   * varian saudaranya yang dipakai pemilih "Ganti varian" dan kartu pulihan di
+   * grid. Panel ringkasan tidak menunggu ini: angkanya datang dari
+   * `useBuilderCatalogPricing`.
+   *
+   * Rakitan dari `?build=`, `?quotation=`, dan `?preset=` tidak tersentuh —
+   * produknya disusun server saat halaman dimuat, tanpa penanda `unpriced`.
+   */
+  const pulihanSudahDibaca = useRef(false)
+  useEffect(() => {
+    if (!mounted || pulihanSudahDibaca.current) return
+    const ids = Object.values(useNewBuilderStore.getState().selections).flatMap((v) =>
+      Array.isArray(v) ? v.filter((sel) => sel.product.unpriced).map((sel) => Number(sel.product.id)) : []
+    )
+    if (ids.length === 0) return
+    pulihanSudahDibaca.current = true
+    fetchBuilderProductsByIds(ids)
+      .then((fresh) => useNewBuilderStore.getState().refreshUnpricedProducts(fresh))
+      // Gagal dibiarkan diam: panel tetap mendapat harga dari pembacaan katalog,
+      // dan kartu pulihannya sekadar belum muncul sampai halaman dimuat ulang.
+      .catch(() => {})
+  }, [mounted])
 
   // Sengaja bergantung pada `mounted` saja, BUKAN `selections` — supaya cek
   // "ada rakitan lama" hanya jalan sekali di titik hydration selesai, tidak
@@ -1428,6 +1476,10 @@ export function DynamicBuilderView({
   // itu dikumpulkan lewat Map ber-kunci id kartu, bukan lewat `.map()`.
   const kartuPulihan = new Map<number, BuilderProduct>()
   for (const sel of activeStepSelections) {
+    // Pilihan yang harganya belum dibaca ulang (dipulihkan dari localStorage)
+    // belum dijadikan kartu: kartunya akan menampilkan Rp 0. Ia muncul begitu
+    // `refreshUnpricedProducts` selesai, biasanya dalam hitungan detik.
+    if (sel.product.unpriced) continue
     const cardId = cardIdOf(sel.product)
     if (loadedProductIds.has(cardId) || kartuPulihan.has(cardId)) continue
 
@@ -1567,9 +1619,15 @@ export function DynamicBuilderView({
                 )}
                 <div className="mt-1 flex items-baseline gap-1.5">
                   <span className="text-xs font-black text-sale-red">
-                    {isUnavailable(sel.product)
-                      ? "—"
-                      : formatRupiah(unitPriceOf(sel.product) * sel.quantity)}
+                    {(() => {
+                      if (isUnavailable(sel.product)) return "—"
+                      const harga = unitPriceOf(sel.product)
+                      return harga === undefined ? (
+                        <PricePending className="w-16" />
+                      ) : (
+                        formatRupiah(harga * sel.quantity)
+                      )
+                    })()}
                   </span>
                   <span className="text-[10px] font-medium text-muted-foreground">
                     &times;{sel.quantity}
@@ -1663,9 +1721,12 @@ export function DynamicBuilderView({
             <span className="text-xs font-bold">Total</span>
             <span className="text-base font-black text-sale-red tabular-nums">
               {/* Lihat `displayedTotal` di atas: dijumlahkan dari komponen
-                  yang sedang tampil, tidak pernah dari potret `pricing.total`
-                  yang hanya dibaca sekali per kunjungan. */}
-              {formatRupiah(displayedTotal)}
+                  yang sedang tampil, tidak pernah dari potret `pricing.total`. */}
+              {displayedTotal === undefined ? (
+                <PricePending className="w-24" />
+              ) : (
+                formatRupiah(displayedTotal)
+              )}
             </span>
           </div>
           {showSavings && (
@@ -1697,7 +1758,7 @@ export function DynamicBuilderView({
                 <Loader2 className="h-2.5 w-2.5 shrink-0 animate-spin" aria-hidden="true" />
               )}
               {unverifiedState === "error"
-                ? "Harga belum bisa diverifikasi. Angka di atas berasal dari rakitan tersimpan dan mungkin sudah berubah — CS akan mengonfirmasi harga terkini."
+                ? "Harga belum bisa dimuat. Periksa koneksi lalu muat ulang halaman — CS juga akan mengonfirmasi harga terkini saat Anda menekan Konsultasi."
                 : unverifiedState === "loading"
                   ? "Memeriksa harga terbaru…"
                   : "Ada komponen yang harganya belum diverifikasi ke katalog. Angkanya dipastikan saat Anda menekan Konsultasi."}
@@ -1992,7 +2053,11 @@ export function DynamicBuilderView({
                 teks biasa, dan itu membuat satu-satunya angka rupiah di layar
                 justru tidak terbaca sebagai harga. */}
             <span className="max-w-full truncate text-[13px] font-black leading-tight text-sale-red tabular-nums">
-              {formatRupiah(displayedTotal)}
+              {displayedTotal === undefined ? (
+                <PricePending className="w-20" />
+              ) : (
+                formatRupiah(displayedTotal)
+              )}
             </span>
 
             <div className="flex max-w-full items-center gap-1.5">

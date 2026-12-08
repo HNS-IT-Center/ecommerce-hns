@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
 import { periksaKodeAccurateAction, tautkanKodeAccurateAction } from "./actions"
+import { FIELD_CLASS } from "./form-section"
 
 /**
  * Isian Kode Accurate — penambat produk web ke barang di kasir Accurate.
@@ -167,7 +168,7 @@ export function AccurateCodeField(props: AccurateCodeFieldProps) {
       <div className="relative">
         <Input
           id={idIsian}
-          className="text-xs md:text-xs"
+          className={`${FIELD_CLASS} bg-background font-mono`}
           placeholder="Kosongkan kalau belum ditautkan"
           value={nilai}
           disabled={sibuk}

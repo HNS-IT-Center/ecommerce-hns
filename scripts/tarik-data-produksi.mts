@@ -50,6 +50,9 @@ const TABEL_TANPA_BARIS = [
   "saved_pc_builds",
   "customer_deletion_logs",
   "pc_build_submissions",
+  // Hash identitas & IP percobaan login gagal — tidak dibutuhkan untuk menguji,
+  // dan hitungan produksi tidak boleh ikut mengunci login lokal.
+  "login_attempts",
 ] as const
 
 type Koneksi = {

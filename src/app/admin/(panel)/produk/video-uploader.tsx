@@ -41,8 +41,8 @@ export function VideoUploader({ value, onChange }: VideoUploaderProps) {
 
   if (value) {
     return (
-      <div className="flex items-center gap-3 rounded-xl border border-input bg-muted/20 p-3">
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+      <div className="flex items-center gap-3 rounded-2xl border border-border bg-muted/30 p-3">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
           <Play className="h-5 w-5 fill-current" />
         </div>
         <div className="min-w-0 flex-1">
@@ -67,7 +67,7 @@ export function VideoUploader({ value, onChange }: VideoUploaderProps) {
   }
 
   return (
-    <div className="rounded-xl border border-input bg-background p-3">
+    <div className="rounded-2xl border border-border bg-muted/20 p-3">
       <Tabs defaultValue="upload">
         <TabsList className="mb-3">
           <TabsTrigger value="upload">Upload File</TabsTrigger>
@@ -77,7 +77,7 @@ export function VideoUploader({ value, onChange }: VideoUploaderProps) {
         <TabsContent value="upload">
           <label
             className={cn(
-              "flex h-20 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input text-muted-foreground transition-colors hover:border-primary hover:text-primary",
+              "flex h-24 w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-input bg-background text-muted-foreground transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary",
               uploading && "pointer-events-none opacity-60"
             )}
           >
@@ -85,8 +85,10 @@ export function VideoUploader({ value, onChange }: VideoUploaderProps) {
               <Loader2 className="h-5 w-5 animate-spin" />
             ) : (
               <>
-                <Upload className="h-4 w-4" />
-                <span className="text-xs font-medium">Pilih file video (mp4, mov, dll)</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-muted">
+                  <Upload className="h-4 w-4" />
+                </span>
+                <span className="text-xs font-semibold">Pilih file video (mp4, mov, dll)</span>
               </>
             )}
             <input
@@ -107,6 +109,7 @@ export function VideoUploader({ value, onChange }: VideoUploaderProps) {
                 value={linkDraft}
                 onChange={(e) => setLinkDraft(e.target.value)}
                 placeholder="https://youtube.com/watch?v=…"
+                className="h-10 rounded-xl bg-background"
                 style={{ paddingInlineStart: "1.75rem" }}
               />
             </div>
@@ -114,7 +117,7 @@ export function VideoUploader({ value, onChange }: VideoUploaderProps) {
               type="button"
               onClick={() => onChange(linkDraft.trim())}
               disabled={!linkDraft.trim()}
-              className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+              className="h-10 shrink-0 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
             >
               Pasang
             </button>

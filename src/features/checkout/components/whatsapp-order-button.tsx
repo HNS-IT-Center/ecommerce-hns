@@ -20,15 +20,15 @@ import {
   prepareCheckoutWhatsApp,
   type PrepareCheckoutResult,
 } from "../actions";
+import { toCheckoutInput } from "../hooks/use-catalog-pricing";
 
 /**
  * Mengirim isi keranjang ke WhatsApp CS, dengan harga dari katalog.
  *
- * Yang dikirim ke server hanya id, kuantitas, dan harga yang sedang tampil.
- * Harga yang tampil TIDAK dipakai menghitung apa pun — ia hanya dibandingkan,
- * supaya perubahan bisa ditunjukkan ke pelanggan. Angka di pesan WhatsApp selalu
- * dibaca ulang dari database saat tombol ditekan; keranjang ada di localStorage
- * dan bisa disunting siapa saja lewat devtools.
+ * Yang dikirim ke server hanya id, kuantitas, dan angka server TERAKHIR yang
+ * sudah tampil di sesi ini (`lastSeen`). Angka itu TIDAK dipakai menghitung apa
+ * pun — ia hanya dibandingkan, supaya perubahan bisa ditunjukkan ke pelanggan.
+ * Angka di pesan WhatsApp selalu dibaca ulang dari database saat tombol ditekan.
  */
 type Props = {
   /**
@@ -41,18 +41,12 @@ type Props = {
    * membacanya sampai selesai — sebagian menekan lanjut refleks, lalu melihat
    * angka di WhatsApp berbeda dari yang baru saja ada di layar.
    */
-  onPriced?: (result: {
-    total: number;
-    /** Harga satuan katalog per id baris keranjang (`CartItem.id`). */
-    unitPriceByCartItemId: Record<string, number>;
-    /** Id baris keranjang yang produknya sudah tidak terbit. */
-    unavailableCartItemIds: string[];
-    /** Potongan paket per paket menurut konfigurasi, dikunci `bundle.key`. */
-    bundleDiscountByKey: Record<string, number>;
-  }) => void;
+  onPriced?: (result: Extract<PrepareCheckoutResult, { ok: true }>) => void;
+  /** Angka server terakhir yang sudah tampil per baris keranjang (`useCatalogPricing`). */
+  lastSeen?: () => Map<string, number>;
 };
 
-export function WhatsAppOrderButton({ onPriced }: Props) {
+export function WhatsAppOrderButton({ onPriced, lastSeen }: Props) {
   const items = useCartStore((s) => s.items);
   const [loading, setLoading] = useState(false);
   const [konfirmasi, setKonfirmasi] = useState<
@@ -69,27 +63,9 @@ export function WhatsAppOrderButton({ onPriced }: Props) {
     setGalat(null);
     setLoading(true);
     try {
-      const hasil = await prepareCheckoutWhatsApp(
-        selected.map((i) => ({
-          cartItemId: i.id,
-          productId: i.productId,
-          quantity: i.quantity,
-          displayedUnitPrice: i.price,
-          displayedName: i.variationLabel
-            ? `${i.name} (${i.variationLabel})`
-            : i.name,
-          // Sama seperti di `useCatalogPricing`: keterangan paket ikut supaya
-          // rakitan ditulis sebagai satu blok bernama di pesan CS.
-          ...(i.bundle
-            ? {
-                bundleKey: i.bundle.key,
-                bundlePresetId: i.bundle.presetId,
-                bundleName: i.bundle.name,
-                bundleQuantity: i.bundle.quantity,
-              }
-            : {}),
-        })),
-      );
+      // Bentuk baris yang SAMA dengan `useCatalogPricing` — satu fungsi,
+      // supaya keterangan paket dan pembanding harga tidak punya dua versi.
+      const hasil = await prepareCheckoutWhatsApp(toCheckoutInput(selected, lastSeen?.()));
 
       if (!hasil.ok) {
         setGalat(
@@ -105,12 +81,7 @@ export function WhatsAppOrderButton({ onPriced }: Props) {
       // Ringkasan diperbarui lebih dulu, apa pun yang terjadi sesudahnya —
       // termasuk kalau pelanggan menekan Batal di dialog. Angka di layar harus
       // menjadi angka katalog begitu katalog dibaca.
-      onPriced?.({
-        total: hasil.total,
-        unitPriceByCartItemId: hasil.unitPriceByCartItemId,
-        unavailableCartItemIds: hasil.unavailableCartItemIds,
-        bundleDiscountByKey: hasil.bundleDiscountByKey,
-      });
+      onPriced?.(hasil);
 
       // Kalau ada harga yang berubah atau barang yang hilang, pelanggan harus
       // melihatnya SEBELUM pesan dikirim — bukan sesudah CS menanyakannya.

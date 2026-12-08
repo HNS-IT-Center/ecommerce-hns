@@ -20,7 +20,9 @@ import { normalizeAttributeName } from "@/lib/utils/attribute-name"
 import type { ProductVariationValues } from "@/lib/validators/product"
 import { IMAGE_ACCEPT_ATTRIBUTE } from "@/lib/validators/media-upload"
 import type { ProductAttributeTaxonomy } from "@/types/woocommerce"
+import type { VariationValueOrder } from "@/lib/utils/variation-value-order"
 import { useAttributeValues } from "./use-attribute-values"
+import { VariationValueOrderEditor } from "./variation-value-order"
 
 type VariationEditorProps = {
   /** Nama atribut pembeda, mis. ["WARNA"]. */
@@ -28,6 +30,9 @@ type VariationEditorProps = {
   onAttributesChange: (attributes: string[]) => void
   variations: ProductVariationValues[]
   onVariationsChange: (variations: ProductVariationValues[]) => void
+  /** Urutan tombol pilihan per atribut di halaman produk (chip di kartu "2. Daftar varian"). */
+  valueOrder?: VariationValueOrder
+  onValueOrderChange?: (next: VariationValueOrder) => void
   attributeOptions: ProductAttributeTaxonomy[]
   /**
    * Gambar yang sudah ada di galeri produk ini.
@@ -43,7 +48,7 @@ type VariationEditorProps = {
   variationsError?: string
 }
 
-const FIELD_CLASS = "text-xs md:text-xs"
+const FIELD_CLASS = "h-10 rounded-xl bg-background text-xs md:text-xs"
 
 function emptyVariation(attributes: string[]): ProductVariationValues {
   return {
@@ -80,6 +85,8 @@ export function VariationEditor({
   onAttributesChange,
   variations,
   onVariationsChange,
+  valueOrder,
+  onValueOrderChange,
   attributeOptions,
   galleryImages = [],
   errors,
@@ -187,9 +194,12 @@ export function VariationEditor({
   return (
     <div className="space-y-4">
       {/* Langkah 1 — atribut pembeda */}
-      <div data-field="variationAttributes" className="rounded-xl border border-border bg-muted/30 p-3">
-        <Label className="mb-1">1. Atribut pembeda varian</Label>
-        <p className="mb-2.5 text-[11px] leading-relaxed text-muted-foreground">
+      <div data-field="variationAttributes" className="rounded-2xl border border-border bg-muted/30 p-3 sm:p-4">
+        <Label className="mb-1 gap-2">
+          <StepBadge>1</StepBadge>
+          Atribut pembeda varian
+        </Label>
+        <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
           Contoh: WARNA, UKURAN, PANJANG. Atribut inilah yang jadi pilihan pembeli di halaman produk.
           Pilih dari daftar atau ketik baru, lalu tekan Enter. Kalau nilai yang diketik sudah pernah
           dipakai dengan ejaan berbeda (mis. &ldquo;Hitam&rdquo;), ejaan lama yang dipakai supaya tidak
@@ -200,21 +210,21 @@ export function VariationEditor({
           {attributes.map((name) => (
             <span
               key={name}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary/10 pr-1.5 pl-3 text-xs font-semibold text-primary"
             >
               {name}
               <button
                 type="button"
                 onClick={() => removeAttribute(name)}
                 aria-label={`Hapus atribut ${name}`}
-                className="rounded p-0.5 hover:bg-primary/20"
+                className="rounded-full p-1 hover:bg-primary/20"
               >
                 <X className="h-3 w-3" />
               </button>
             </span>
           ))}
 
-          <div className="w-56">
+          <div className="w-full sm:w-60">
             <Combobox
               value={attributeDraft}
               onValueChange={setAttributeDraft}
@@ -232,10 +242,11 @@ export function VariationEditor({
 
       {/* Langkah 2 — daftar varian. `data-field` dibaca `revealInvalidFields`
           (lihat produk-form.tsx) untuk menunjukkan kolom yang gagal validasi. */}
-      <div data-field="variations">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <Label>
-            2. Daftar varian
+      <div data-field="variations" className="rounded-2xl border border-border p-3 sm:p-4">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <Label className="gap-2">
+            <StepBadge>2</StepBadge>
+            Daftar varian
             {variations.length > 0 && (
               <span className="ml-1.5 font-normal text-muted-foreground">
                 ({variations.length})
@@ -246,7 +257,7 @@ export function VariationEditor({
             type="button"
             variant="secondary"
             size="sm"
-            className="gap-1.5"
+            className="gap-1.5 rounded-lg"
             disabled={attributes.length === 0}
             onClick={() => onVariationsChange([...variations, emptyVariation(attributes)])}
           >
@@ -254,6 +265,18 @@ export function VariationEditor({
             Tambah Varian
           </Button>
         </div>
+
+        {/* Urutan pilihan sebagai deretan chip, tepat di atas varian yang
+            menjadi sumbernya. Muncul sendiri begitu satu atribut punya dua
+            nilai atau lebih; sebelum itu tidak ada yang bisa diurutkan. */}
+        {onValueOrderChange && (
+          <VariationValueOrderEditor
+            attributes={attributes}
+            variations={variations}
+            valueOrder={valueOrder}
+            onValueOrderChange={onValueOrderChange}
+          />
+        )}
 
         {attributes.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
@@ -269,13 +292,16 @@ export function VariationEditor({
               <div
                 key={variation.id ?? `new-${index}`}
                 data-field={`variations.${index}`}
-                className="rounded-xl border border-border p-3"
+                className="@container rounded-xl border border-border bg-muted/20 p-3 transition-colors hover:border-primary/30"
               >
                 <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <span className="truncate text-xs font-semibold">
-                    {variationLabel(variation, attributes)}
+                  <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-background text-[11px] font-bold text-muted-foreground shadow-sm">
+                      {index + 1}
+                    </span>
+                    <span className="truncate">{variationLabel(variation, attributes)}</span>
                     {variation.id === undefined && (
-                      <span className="ml-1.5 rounded bg-success/10 px-1.5 py-0.5 text-[10px] font-bold uppercase text-success">
+                      <span className="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-bold uppercase text-success">
                         Baru
                       </span>
                     )}
@@ -290,10 +316,13 @@ export function VariationEditor({
                   </button>
                 </div>
 
-                <div className="flex flex-col gap-3 sm:flex-row">
+                {/* Container query, bukan breakpoint layar: editor ini dipakai di
+                    kolom utama form penuh (lebar) DAN di kolom kanan Quick
+                    Edit (sempit) pada layar yang sama. */}
+                <div className="flex flex-col gap-3 @md:flex-row">
                   {/* Gambar varian */}
                   <div className="shrink-0">
-                    <label className="flex h-20 w-20 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-dashed border-input hover:bg-muted">
+                    <label className="flex h-20 w-20 cursor-pointer items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-input bg-background hover:border-primary hover:text-primary">
                       {variation.imagePreview || variation.imageUrl ? (
                         /* URL gambar datang dari media eksternal (R2/WordPress)
                            dengan host bermacam-macam; next/image butuh daftar
@@ -326,7 +355,7 @@ export function VariationEditor({
                       <button
                         type="button"
                         onClick={() => setPickerIndex(pickerIndex === index ? null : index)}
-                        className="mt-1 flex w-20 items-center justify-center gap-1 rounded-md border border-input py-0.5 text-[10px] text-muted-foreground hover:bg-muted"
+                        className="mt-1.5 flex w-20 items-center justify-center gap-1 rounded-lg border border-input bg-background py-1 text-[10px] font-medium text-muted-foreground hover:bg-muted"
                       >
                         <Images className="h-3 w-3" />
                         Galeri
@@ -349,7 +378,7 @@ export function VariationEditor({
                   </div>
 
                   {/* Isian varian */}
-                  <div className="grid min-w-0 flex-1 grid-cols-2 gap-2.5 lg:grid-cols-4">
+                  <div className="grid min-w-0 flex-1 grid-cols-2 gap-2.5 @2xl:grid-cols-4">
                     {attributes.map((name) => {
                       const options = valuesByAttribute[name.trim().toLowerCase()] ?? []
                       return (
@@ -408,7 +437,7 @@ export function VariationEditor({
                             stockStatus: e.target.value as ProductVariationValues["stockStatus"],
                           })
                         }
-                        className="h-9 w-full rounded-lg border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring"
+                        className="h-10 w-full rounded-xl border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                       >
                         <option value="instock">Tersedia</option>
                         <option value="outofstock">Habis</option>
@@ -418,7 +447,7 @@ export function VariationEditor({
                 </div>
 
                 {errors?.[index] && (
-                  <p className="mt-2 text-[11px] text-destructive">{errors[index]}</p>
+                  <p className="mt-2 text-xs font-medium text-destructive">{errors[index]}</p>
                 )}
               </div>
             ))}
@@ -470,5 +499,14 @@ export function VariationEditor({
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+/** Nomor langkah di judul kedua bagian editor varian. */
+function StepBadge({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
+      {children}
+    </span>
   )
 }

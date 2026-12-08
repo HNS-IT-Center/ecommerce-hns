@@ -201,7 +201,8 @@ export function toCartLines(
     id: `${option.productId}_${option.variationId ?? ""}_b${key}`,
     productId: option.productId,
     name: option.name,
-    price: option.price,
+    // Harga & potongan paket TIDAK ikut ke keranjang — keranjang membacanya
+    // dari server (store/cart.ts, 7 Desember 2026).
     ...(option.image ? { image: option.image } : {}),
     quantity: option.quantity * bundleQuantity,
     ...(option.variationLabel ? { variationLabel: option.variationLabel } : {}),
@@ -211,7 +212,6 @@ export function toCartLines(
       name: view.name,
       unitQuantity: option.quantity,
       quantity: bundleQuantity,
-      ...(view.discount > 0 ? { discount: view.discount } : {}),
     },
   }))
 }

@@ -106,11 +106,23 @@ export async function savePcPrebuildPreset(preset: unknown) {
   }
 
   const config = await bacaConfigSegar()
+  const lama = config.presets.find((p) => p.id === id)
   const lain = config.presets.filter((p) => p.id !== id)
 
   const bersih = await simpanConfig({
     ...config,
-    presets: [...lain, preset],
+    presets: [
+      ...lain,
+      {
+        ...preset,
+        // Status tayang TIDAK diambil dari kiriman editor. Editor memegang
+        // salinan sejak halamannya dibuka; kalau staff lain sempat menayangkan
+        // atau menariknya dari deck, "Simpan" di sini akan diam-diam
+        // membalikkannya. Status hanya berubah lewat `setPcPrebuildPresetPublished`.
+        // Paket BARU selalu draf.
+        published: lama?.published ?? false,
+      },
+    ],
   })
 
   const tersimpan = bersih.presets.find((p) => p.id === id)
@@ -136,6 +148,30 @@ export async function deletePcPrebuildPreset(id: string) {
   await simpanConfig({ ...config, presets: config.presets.filter((p) => p.id !== id) })
 
   return { success: true as const }
+}
+
+/**
+ * Tayangkan satu paket, atau kembalikan ke draf — tanpa menghapusnya.
+ *
+ * Satu-satunya jalur yang mengubah `published` (lihat `savePcPrebuildPreset`).
+ * Paket yang belum pernah disimpan tidak bisa ditayangkan: ia belum ada di
+ * konfigurasi, dan menayangkan paket tanpa komponen tidak ada artinya.
+ */
+export async function setPcPrebuildPresetPublished(id: string, published: boolean) {
+  await requirePermission("pc-prebuild", "edit")
+  if (!id) return { success: false as const, error: "Id kosong." }
+
+  const config = await bacaConfigSegar()
+  if (!config.presets.some((p) => p.id === id)) {
+    return { success: false as const, error: "Simpan paketnya dulu sebelum menayangkannya." }
+  }
+
+  await simpanConfig({
+    ...config,
+    presets: config.presets.map((p) => (p.id === id ? { ...p, published: published === true } : p)),
+  })
+
+  return { success: true as const, published: published === true }
 }
 
 /**

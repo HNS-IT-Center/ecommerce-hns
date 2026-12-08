@@ -33,9 +33,13 @@ export default async function PcPrebuildAdminPage() {
   ])
 
   const resolved = await resolvePrebuildPresets(config.presets, steps)
+  // `ResolvedPrebuildPreset` tidak membawa status tayang — ia bentuk untuk
+  // halaman pelanggan, yang memang tidak pernah menerima draf.
+  const tayang = new Map(config.presets.map((p) => [p.id, p.published]))
 
   const kartu = resolved.map((preset) => ({
     id: preset.id,
+    published: tayang.get(preset.id) === true,
     name: preset.name,
     summary: preset.summary,
     category: preset.category,

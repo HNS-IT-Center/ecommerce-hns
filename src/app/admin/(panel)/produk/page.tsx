@@ -127,8 +127,13 @@ export default async function AdminProdukPage({ searchParams }: Props) {
 
   return (
     <div className="mx-auto max-w-[1400px]">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Produk</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Produk</h1>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Kelola katalog toko — Halaman {currentPage} dari {Math.max(totalPages, 1)}
+          </p>
+        </div>
         <Link
           href={formHref(
             "baru",
@@ -136,7 +141,7 @@ export default async function AdminProdukPage({ searchParams }: Props) {
               Object.entries(rawParams).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
             ).toString(),
           )}
-          className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+          className="flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/30 transition-colors hover:bg-primary/90"
         >
           <Plus className="h-4 w-4" />
           Tambah Produk Baru
@@ -147,7 +152,7 @@ export default async function AdminProdukPage({ searchParams }: Props) {
           filter: filter di sana hanya mengubah apa yang dilihat staff di
           halaman ini, sedangkan sakelar ini mengubah apa yang dilihat
           PELANGGAN di seluruh situs. */}
-      <div className="mt-6">
+      <div className="mt-5">
         <StockDisplayToggle mode={stockDisplayMode} />
       </div>
 
@@ -199,10 +204,10 @@ export default async function AdminProdukPage({ searchParams }: Props) {
           }
 
           return (
-            <div className="mt-6 flex items-center justify-center gap-1.5 text-sm">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5 text-sm">
               <Link
                 href={buildUrl(Math.max(1, currentPage - 10))}
-                className={`flex h-9 w-9 items-center justify-center rounded-lg border border-input transition-colors ${
+                className={`flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card shadow-sm transition-colors ${
                   currentPage === 1 ? "pointer-events-none opacity-50" : "hover:bg-muted"
                 }`}
                 title="Mundur 10 Halaman"
@@ -211,7 +216,7 @@ export default async function AdminProdukPage({ searchParams }: Props) {
               </Link>
               <Link
                 href={buildUrl(Math.max(1, currentPage - 1))}
-                className={`flex h-9 w-9 items-center justify-center rounded-lg border border-input transition-colors ${
+                className={`flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card shadow-sm transition-colors ${
                   currentPage === 1 ? "pointer-events-none opacity-50" : "hover:bg-muted"
                 }`}
                 title="Sebelumnya"
@@ -223,10 +228,10 @@ export default async function AdminProdukPage({ searchParams }: Props) {
                 <Link
                   key={p}
                   href={buildUrl(p)}
-                  className={`flex h-9 min-w-9 items-center justify-center rounded-lg border px-2 transition-colors ${
+                  className={`flex h-9 min-w-9 items-center justify-center rounded-xl border px-2 shadow-sm transition-colors ${
                     p === currentPage
-                      ? "border-primary bg-primary text-primary-foreground font-semibold"
-                      : "border-input hover:bg-muted"
+                      ? "border-primary bg-primary text-primary-foreground font-semibold shadow-primary/30"
+                      : "border-border bg-card hover:bg-muted"
                   }`}
                 >
                   {p}
@@ -235,7 +240,7 @@ export default async function AdminProdukPage({ searchParams }: Props) {
 
               <Link
                 href={buildUrl(Math.min(totalPages, currentPage + 1))}
-                className={`flex h-9 w-9 items-center justify-center rounded-lg border border-input transition-colors ${
+                className={`flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card shadow-sm transition-colors ${
                   currentPage === totalPages ? "pointer-events-none opacity-50" : "hover:bg-muted"
                 }`}
                 title="Berikutnya"
@@ -244,7 +249,7 @@ export default async function AdminProdukPage({ searchParams }: Props) {
               </Link>
               <Link
                 href={buildUrl(Math.min(totalPages, currentPage + 10))}
-                className={`flex h-9 w-9 items-center justify-center rounded-lg border border-input transition-colors ${
+                className={`flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card shadow-sm transition-colors ${
                   currentPage === totalPages ? "pointer-events-none opacity-50" : "hover:bg-muted"
                 }`}
                 title="Maju 10 Halaman"

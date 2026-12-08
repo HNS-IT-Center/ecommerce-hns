@@ -1,6 +1,17 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  /**
+   * Header `X-Powered-By: Next.js` tidak dikirim — tidak ada pengunjung yang
+   * butuh tahu framework-nya, dan pemindai otomatis memakainya untuk memilih
+   * celah yang dicoba.
+   *
+   * Header `platform: hostinger`, `panel: hpanel`, `Server: hcdn`, dan
+   * `x-hcdn-*` TIDAK berasal dari sini: CDN Hostinger menambahkannya SETELAH
+   * respons keluar dari aplikasi, jadi tidak bisa dihapus dari kode. Lihat
+   * docs/10-deployment-procedure.md, "Header yang ditambahkan Hostinger".
+   */
+  poweredByHeader: false,
   // Tanpa ini Next menelusuri direktori induk untuk menebak workspace root, dan
   // lockfile nyasar di luar repo (mis. di home directory) bisa terpilih. Dipatok
   // ke folder project supaya file tracing tidak ikut menyeret isi luar repo.

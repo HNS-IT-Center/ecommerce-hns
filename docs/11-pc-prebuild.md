@@ -1476,3 +1476,61 @@ keranjang, PDF, atau quotation.
 (deck pelanggan), lalu warna lencana di `prebuild-card.tsx` dan chip di deck
 admin. TypeScript menandai `Record` yang belum lengkap, tapi lencana kartu dan
 chip admin memakai percabangan biasa, jadi periksa keduanya sendiri.
+
+## 19. Tayang / Draf per paket (7 Desember 2026)
+
+Sebelumnya satu-satunya cara menyembunyikan satu paket adalah menghapusnya —
+susunan komponen, foto, dan analisisnya ikut hilang. Sekarang tiap paket punya
+status **Tayang** atau **Draf** (`PcPrebuildPreset.published`).
+
+Dua sakelar, dan bedanya disengaja:
+
+| Sakelar | Tempat | Cakupan |
+|---|---|---|
+| `PcPrebuildConfig.enabled` | kepala `/admin/pc-prebuild` ("Halaman aktif") | SELURUH fitur — rute publik ditutup |
+| `PcPrebuildPreset.published` | kartu deck & bilah atas editor ("Tayang/Draf") | SATU paket |
+
+### Aturannya
+
+- **Data lama dibaca Tayang** (`published !== false` di parser). Paket yang
+  sudah tampil sebelum bidang ini ada tidak boleh tiba-tiba hilang.
+- **Paket baru selalu Draf.** Ditetapkan di `admin/pc-prebuild/[id]/page.tsx`
+  dan dijaga lagi di `savePcPrebuildPreset` (`lama?.published ?? false`).
+- **"Simpan" di editor TIDAK mengubah status.** Satu-satunya jalur adalah
+  `setPcPrebuildPresetPublished`, yang langsung tersimpan saat sakelar ditekan.
+  Kalau "Simpan" ikut mengirim status, tab editor yang sudah lama terbuka akan
+  membalikkan paket yang baru saja ditayangkan dari deck.
+- **Paket yang belum pernah disimpan tidak bisa ditayangkan** — sakelarnya
+  nonaktif sampai simpan pertama.
+
+### Siapa melihat apa
+
+| Tempat | Pelanggan | Staff ber-izin `pc-prebuild` (view) |
+|---|---|---|
+| Daftar `/pc-prebuild` | hanya Tayang | hanya Tayang (daftar = persis yang dilihat pelanggan) |
+| `/pc-prebuild/<id>` & `/print` | Draf = 404 | terbuka, dengan banner "Pratinjau draf" (tidak ikut tercetak) |
+| `/build-pc?preset=<id>` | Draf diabaikan | dimuat |
+| `sitemap.xml` | hanya Tayang | — |
+| `<title>` halaman draf | nama paket tidak muncul, `noindex` | sama |
+
+Saringan daftar ada di SATU fungsi (`publishedPresets` di `config.ts`), dan
+saringan halaman tunggal di SATU fungsi (`findVisiblePreset` di
+`visibility.ts`). Sesi admin hanya diperiksa kalau paketnya memang draf, jadi
+pengunjung paket yang tayang tidak memicu kueri tambahan.
+
+### Draf tidak membatalkan transaksi yang sudah berjalan
+
+Keputusan 7 Desember 2026: pelanggan yang sudah memasukkan paket ke keranjang,
+atau sudah punya quotation paket, **tetap mendapat potongan paketnya** walau
+paket itu kemudian dijadikan draf. Karena itu `features/checkout/actions.ts`
+dan `currentPrebuildDiscount` di `lib/api/pc-build-quotes.ts` membaca
+`config.presets` (semua paket), **bukan** `publishedPresets`. Mengganti keduanya
+ke `publishedPresets` membuat total di checkout berbeda dari yang sudah dilihat
+pelanggan — pelanggaran CLAUDE.md §2.7.
+
+Menghapus paket tetap menggugurkan potongannya, seperti sebelumnya. Kalau yang
+diinginkan hanya menyembunyikan, jadikan Draf.
+
+Staff ber-izin `quotation-terbit` boleh menerbitkan quotation dari paket draf
+(`issuePrebuildQuotation` tidak menyaring draf): jalurnya khusus staff, dan
+staff memang bisa membuka paket draf sebagai pratinjau.

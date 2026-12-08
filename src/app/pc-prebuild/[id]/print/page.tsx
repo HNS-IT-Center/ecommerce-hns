@@ -14,6 +14,7 @@ import { getPcBuilderConfig } from "@/lib/pc-builder/config"
 import { getPcPrebuildConfig } from "@/lib/pc-prebuild/config"
 import { formatDiscountEndDate } from "@/lib/pc-prebuild/discount"
 import { resolvePrebuildPresets } from "@/lib/pc-prebuild/resolve"
+import { findVisiblePreset } from "@/lib/pc-prebuild/visibility"
 import {
   INK_BLACK,
   INK_GRAY,
@@ -89,7 +90,8 @@ export async function generateMetadata({ params }: Props) {
   const config = await getPcPrebuildConfig()
   const preset = config.enabled ? config.presets.find((p) => p.id === id) : undefined
   return {
-    title: preset ? `Spesifikasi ${preset.name}` : "Spesifikasi PC Prebuild",
+    // Nama paket draf tidak dimunculkan di <title> — lihat halaman paketnya.
+    title: preset?.published ? `Spesifikasi ${preset.name}` : "Spesifikasi PC Prebuild",
     // Lembar cetak bukan halaman untuk ditemukan lewat pencarian — halaman
     // paketnya yang diindeks.
     robots: { index: false, follow: false },
@@ -101,8 +103,12 @@ export default async function PrebuildPrintPage({ params, searchParams }: Props)
   const config = await getPcPrebuildConfig()
 
   if (!config.enabled) redirect("/build-pc")
-  const preset = config.presets.find((p) => p.id === id)
-  if (!preset) notFound()
+  // Aturan yang sama dengan halaman paketnya: draf 404 bagi pelanggan, terbuka
+  // untuk staff. Lembar cetak draf TIDAK diberi penanda — staff mencetaknya
+  // justru untuk melihat hasil akhirnya.
+  const visible = await findVisiblePreset(config.presets, id)
+  if (!visible) notFound()
+  const { preset } = visible
 
   const [steps, stockDisplayMode, siteUrl] = await Promise.all([
     getPcBuilderConfig(),

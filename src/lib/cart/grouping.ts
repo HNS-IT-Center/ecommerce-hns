@@ -27,19 +27,15 @@ export type CartGroup =
       name: string
       /** Jumlah paket. Kuantitas tiap baris sudah dikali angka ini. */
       quantity: number
-      /** Potongan paket (Rp per paket) yang tersimpan di keranjang — lihat `CartBundleRef.discount`. */
-      discount: number
       lines: CartItem[]
     }
 
 /**
- * Potongan per paket yang dipakai menghitung. Dioper dari luar dengan alasan yang
- * sama dengan `unitPriceOf`: di `/cart` dan `/checkout` angkanya datang dari
- * server (`bundleDiscountByKey`), bukan dari yang mengendap di localStorage.
+ * Potongan per paket yang dipakai menghitung — SELALU dari server
+ * (`bundleDiscountByKey`). Keranjang tidak lagi menyimpan potongan maupun harga
+ * (7 Desember 2026), jadi tidak ada nilai bawaan yang bisa dipakai diam-diam.
  */
 export type BundleDiscountOf = (group: Extract<CartGroup, { kind: "bundle" }>) => number
-
-const potonganTersimpan: BundleDiscountOf = (group) => group.discount
 
 /**
  * Urutannya mengikuti KEMUNCULAN PERTAMA tiap kelompok, bukan mengumpulkan
@@ -67,7 +63,6 @@ export function groupCartItems(items: CartItem[]): CartGroup[] {
         presetId: bundle.presetId,
         name: bundle.name,
         quantity: bundle.quantity,
-        discount: bundle.discount ?? 0,
         lines: [item],
       })
       continue
@@ -91,7 +86,7 @@ export function groupCartItems(items: CartItem[]): CartGroup[] {
 export function groupTotal(
   group: CartGroup,
   unitPriceOf: (item: CartItem) => number,
-  discountOf: BundleDiscountOf = potonganTersimpan
+  discountOf: BundleDiscountOf
 ): number {
   return groupNormalTotal(group, unitPriceOf) - groupDiscount(group, unitPriceOf, discountOf)
 }
@@ -115,7 +110,7 @@ export function groupNormalTotal(
 export function groupDiscount(
   group: CartGroup,
   unitPriceOf: (item: CartItem) => number,
-  discountOf: BundleDiscountOf = potonganTersimpan
+  discountOf: BundleDiscountOf
 ): number {
   if (group.kind === "item") return 0
   const jumlahPaket = Math.max(1, group.quantity)
@@ -168,9 +163,77 @@ export function groupsTotal(
   groups: CartGroup[],
   unitPriceOf: (item: CartItem) => number,
   unavailableCartItemIds: string[] = [],
-  discountOf: BundleDiscountOf = potonganTersimpan
+  discountOf: BundleDiscountOf
 ): number {
   return groups
     .filter((group) => !isGroupBlocked(group, unavailableCartItemIds))
     .reduce((total, group) => total + groupTotal(group, unitPriceOf, discountOf), 0)
+}
+
+/* ------------------------------------------------------------------------- *
+ * Harga dari server — satu-satunya sumber angka di keranjang
+ * ------------------------------------------------------------------------- */
+
+/** Hasil pembacaan katalog yang dibutuhkan untuk menampilkan harga keranjang. */
+export type CartCatalogPrices = {
+  unitPriceByCartItemId: Record<string, number>
+  unavailableCartItemIds: string[]
+  bundleDiscountByKey: Record<string, number>
+}
+
+/**
+ * Harga keranjang untuk DITAMPILKAN — dipakai panel keranjang, `/cart`, dan
+ * `/checkout`, supaya ketiganya tidak pernah punya aturan sendiri.
+ *
+ * Sejak 7 Desember 2026 keranjang TIDAK menyimpan harga (lihat `store/cart.ts`).
+ * Akibatnya ada keadaan yang dulu tidak ada: harga BELUM DIKETAHUI — server
+ * belum menjawab, atau barangnya baru masuk setelah pembacaan terakhir. Untuk
+ * keadaan itu setiap fungsi di sini mengembalikan `undefined`, dan tampilan
+ * menggambar placeholder. Yang tidak boleh terjadi adalah angka pengganti:
+ * total yang dijumlahkan dari sebagian baris terlihat sah padahal kurang.
+ *
+ * Barang yang terbukti tidak tersedia dihitung DIKETAHUI (bernilai 0 dan
+ * ditandai), karena jawabannya memang sudah datang dari server.
+ */
+export type CartPricer = {
+  unitPriceOf: (item: CartItem) => number | undefined
+  isUnavailable: (item: { id: string }) => boolean
+  discountOf: BundleDiscountOf
+  unavailableCartItemIds: string[]
+  /** Harga barang ini sudah datang dari server (atau ia terbukti tak tersedia). */
+  isKnown: (item: CartItem) => boolean
+  groupTotal: (group: CartGroup) => number | undefined
+  groupNormalTotal: (group: CartGroup) => number | undefined
+  groupDiscount: (group: CartGroup) => number | undefined
+  /** Total "Total Belanja" — `undefined` selama SATU baris pun belum diketahui. */
+  groupsTotal: (groups: CartGroup[]) => number | undefined
+}
+
+export function createCartPricer(prices: CartCatalogPrices | null): CartPricer {
+  const unavailableCartItemIds = prices?.unavailableCartItemIds ?? []
+  const isUnavailable = (item: { id: string }) => unavailableCartItemIds.includes(item.id)
+  const isKnown = (item: CartItem) =>
+    prices !== null && (prices.unitPriceByCartItemId[item.id] !== undefined || isUnavailable(item))
+  const unitPriceOf = (item: CartItem) => prices?.unitPriceByCartItemId[item.id]
+  const discountOf: BundleDiscountOf = (group) => prices?.bundleDiscountByKey[group.key] ?? 0
+
+  // Hanya dipanggil setelah `isKnown` dipastikan untuk semua baris kelompok.
+  const pasti = (item: CartItem) => unitPriceOf(item) ?? 0
+  const kelompokDiketahui = (group: CartGroup) => groupLines(group).every(isKnown)
+
+  return {
+    unitPriceOf,
+    isUnavailable,
+    discountOf,
+    unavailableCartItemIds,
+    isKnown,
+    groupTotal: (group) => (kelompokDiketahui(group) ? groupTotal(group, pasti, discountOf) : undefined),
+    groupNormalTotal: (group) => (kelompokDiketahui(group) ? groupNormalTotal(group, pasti) : undefined),
+    groupDiscount: (group) =>
+      kelompokDiketahui(group) ? groupDiscount(group, pasti, discountOf) : undefined,
+    groupsTotal: (groups) =>
+      groups.every(kelompokDiketahui)
+        ? groupsTotal(groups, pasti, unavailableCartItemIds, discountOf)
+        : undefined,
+  }
 }
