@@ -39,7 +39,6 @@ export type HeroSlide = {
  */
 export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const [api, setApi] = React.useState<CarouselApi>()
-  const [current, setCurrent] = React.useState(0)
   /**
    * Panah dan titik indikator adalah overlay `absolute` DI LUAR root Embla,
    * jadi hover dipantau dari wrapper ini. Kalau dipantau dari root Embla saja,
@@ -65,20 +64,6 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
    * kita tahan sebentar, lalu lepas begitu jalur kritis lengang.
    */
   const [loadRestOfSlides, setLoadRestOfSlides] = React.useState(false)
-
-  React.useEffect(() => {
-    if (!api) return
-
-    // Update on navigation only. Embla fires "select" on user/auto scroll, so we
-    // never need a synchronous setState inside this effect. Dot 0 is active by
-    // default (current starts at 0).
-    const onSelect = () => setCurrent(api.selectedScrollSnap())
-    api.on("select", onSelect)
-
-    return () => {
-      api.off("select", onSelect)
-    }
-  }, [api])
 
   /**
    * Lepas penahan gambar slide 2-5 setelah peramban menganggur.
@@ -261,24 +246,52 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
           </button>
         </div>
 
-        {/* Dots */}
-        <div className="absolute bottom-6 left-0 right-0 flex justify-center">
-          {Array.from({ length: count }).map((_, i) => (
-            <button
-              key={i}
-              onClick={() => api?.scrollTo(i)}
-              className="flex h-11 w-11 items-center justify-center"
-              aria-label={`Go to slide ${i + 1}`}
-            >
-              <span
-                className={`h-2 rounded-full transition-all ${
-                  current === i ? "w-6 bg-white" : "w-2 bg-white/50"
-                }`}
-              />
-            </button>
-          ))}
-        </div>
+        <HeroDots api={api} count={count} />
       </Carousel>
+    </div>
+  )
+}
+
+/**
+ * Titik indikator — satu-satunya bagian yang perlu tahu slide mana yang aktif.
+ *
+ * Dipisah dari `HeroCarousel` supaya pergantian slide (otomatis tiap 5 detik)
+ * hanya merender ulang titik-titik ini, bukan seluruh slide beserta gambarnya.
+ * Alasan yang sama dengan `DealsDots` di `deals-carousel.tsx`.
+ */
+function HeroDots({ api, count }: { api: CarouselApi; count: number }) {
+  const [current, setCurrent] = React.useState(0)
+
+  React.useEffect(() => {
+    if (!api) return
+
+    // Update on navigation only. Embla fires "select" on user/auto scroll, so we
+    // never need a synchronous setState inside this effect. Dot 0 is active by
+    // default (current starts at 0).
+    const onSelect = () => setCurrent(api.selectedScrollSnap())
+    api.on("select", onSelect)
+
+    return () => {
+      api.off("select", onSelect)
+    }
+  }, [api])
+
+  return (
+    <div className="absolute bottom-6 left-0 right-0 flex justify-center">
+      {Array.from({ length: count }).map((_, i) => (
+        <button
+          key={i}
+          onClick={() => api?.scrollTo(i)}
+          className="flex h-11 w-11 items-center justify-center"
+          aria-label={`Go to slide ${i + 1}`}
+        >
+          <span
+            className={`h-2 rounded-full transition-all ${
+              current === i ? "w-6 bg-white" : "w-2 bg-white/50"
+            }`}
+          />
+        </button>
+      ))}
     </div>
   )
 }
