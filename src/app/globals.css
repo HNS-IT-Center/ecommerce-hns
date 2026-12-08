@@ -503,18 +503,117 @@
   to { transform: translate3d(var(--xmas-dx, 0px), 100%, 0); }
 }
 
-/* Lampu header ditarik naik dan memudar begitu halaman digulung
-   (`data-scrolled` di `HeaderShell`). Bilah sticky `top-16` — tab beranda,
-   kategori promo, deck PC Prebuild, tab halaman produk — menempel tepat di
-   tempat lampu menjuntai; tanpa ini lampu menimpa bilah itu. Saat digulung
-   kembali ke puncak, lampunya turun lagi. */
-.xmas-lights {
-  transition: opacity 0.35s ease, translate 0.35s ease;
+/* Lampu header DITARIK MASUK ke header saat halaman digulung, lalu jatuh
+   lagi di puncak. Bilah sticky `top-16` — tab beranda, kategori promo, deck
+   PC Prebuild, tab halaman produk — menempel tepat di tempat lampu menjuntai;
+   tanpa ini lampu menimpa bilah itu.
+
+   Keadaannya dari `data-decor` di `HeaderShell` (lihat `DecorState`). Kotak
+   `.xmas-lights` memotong isinya di tepi atas = garis bawah header, jadi
+   bohlam yang naik melewatinya tampak masuk ke balik header, bukan memudar.
+
+   Tiap bohlam punya jeda `--xmas-d` (makin jauh dari tengah layar makin
+   belakangan) dan arah ayunan `--xmas-sw`, keduanya dari `lights.tsx`.
+   Tarik: tersentak turun sedikit, lalu melesat naik sambil berayun, dari
+   tengah ke kedua sisi. Jatuh: kawat turun duluan, bohlam menyusul
+   bergelombang, memantul, lalu berayun dan tenang. Footer & pratinjau admin
+   tidak punya `data-decor`, jadi lampunya diam. */
+.xmas-bulb,
+.xmas-wire {
+  transform-box: view-box;
 }
 
-header[data-scrolled="true"] .xmas-lights {
-  opacity: 0;
-  translate: 0 -16px;
+header[data-decor="lifted"] .xmas-bulb {
+  animation: xmas-bulb-lift 0.55s var(--xmas-d, 0ms) both;
+}
+
+header[data-decor="lifted"] .xmas-wire {
+  animation: xmas-wire-lift 0.6s 0.12s both;
+}
+
+header[data-decor="dropped"] .xmas-bulb {
+  animation: xmas-bulb-drop 1.15s var(--xmas-d, 0ms) both;
+}
+
+header[data-decor="dropped"] .xmas-wire {
+  animation: xmas-wire-drop 0.8s both;
+}
+
+/* Halaman dimuat sudah tergulung: langsung tersembunyi, tanpa animasi. */
+header[data-decor="hidden"] .xmas-lights {
+  visibility: hidden;
+}
+
+@keyframes xmas-bulb-lift {
+  0% {
+    transform: translateY(0) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  }
+  22% {
+    transform: translateY(3px) rotate(calc(var(--xmas-sw, 8deg) * 0.6));
+    animation-timing-function: cubic-bezier(0.55, 0, 0.85, 0.35);
+  }
+  100% {
+    transform: translateY(-64px) rotate(calc(var(--xmas-sw, 8deg) * -1.4));
+  }
+}
+
+@keyframes xmas-wire-lift {
+  0% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  }
+  18% {
+    transform: translateY(2px);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.85, 0.35);
+  }
+  100% {
+    transform: translateY(-64px);
+  }
+}
+
+@keyframes xmas-bulb-drop {
+  0% {
+    transform: translateY(-64px) rotate(calc(var(--xmas-sw, 8deg) * -1));
+    animation-timing-function: cubic-bezier(0.45, 0, 0.9, 0.55);
+  }
+  42% {
+    transform: translateY(5px) rotate(var(--xmas-sw, 8deg));
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  }
+  60% {
+    transform: translateY(-2px) rotate(calc(var(--xmas-sw, 8deg) * -0.6));
+    animation-timing-function: ease-in-out;
+  }
+  76% {
+    transform: translateY(1px) rotate(calc(var(--xmas-sw, 8deg) * 0.32));
+    animation-timing-function: ease-in-out;
+  }
+  89% {
+    transform: translateY(0) rotate(calc(var(--xmas-sw, 8deg) * -0.12));
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+}
+
+@keyframes xmas-wire-drop {
+  0% {
+    transform: translateY(-64px);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.9, 0.55);
+  }
+  45% {
+    transform: translateY(4px);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  }
+  68% {
+    transform: translateY(-1.5px);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: translateY(0);
+  }
 }
 
 /* Header melayang transparan di atas galeri produk (ponsel): lampu dan pita
@@ -604,8 +703,15 @@ header[data-scrolled="true"] .xmas-lights {
     animation: none;
   }
 
-  .xmas-lights {
-    transition: none;
+  /* Tanpa gerakan: lampu langsung hilang saat digulung, langsung kembali di
+     puncak. */
+  .xmas-bulb,
+  .xmas-wire {
+    animation: none !important;
+  }
+
+  header[data-decor="lifted"] .xmas-lights {
+    visibility: hidden;
   }
 
   /* Tanpa gerakan, keping yang diam di posisi awalnya (di atas tepi) tidak

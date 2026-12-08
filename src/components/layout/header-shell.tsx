@@ -6,32 +6,53 @@ import { useTransparentHeader } from "./transparent-header-provider"
 import { cn } from "@/lib/utils"
 
 /**
- * Ambang gulungan sebelum hiasan yang menggantung di bawah header (lampu
- * Natal) ditarik naik, dalam piksel.
+ * Ambang gulungan untuk menarik dan menurunkan hiasan yang menggantung di
+ * bawah header (lampu Natal), dalam piksel.
  *
  * Lampu menjuntai ±40px di bawah garis header — tepat di tempat bilah sticky
  * `top-16` (tab beranda, kategori promo, deck PC Prebuild, tab halaman produk)
  * menempel. Selama halaman masih di puncak, bilah itu belum menempel dan lampu
  * aman; begitu digulung, lampu harus menyingkir supaya tidak menimpanya.
+ *
+ * Dua ambang (histeresis), bukan satu: dengan satu ambang, berhenti menggulir
+ * tepat di sekitarnya membuat animasi tarik & jatuh bergantian tanpa henti.
  */
-const DECOR_RETRACT_THRESHOLD = 60
+const DECOR_LIFT_AT = 60
+const DECOR_DROP_AT = 24
 
 /**
- * `true` setelah halaman tergulung melewati `DECOR_RETRACT_THRESHOLD`.
- *
+ * Keadaan hiasan header, dibaca globals.css lewat `data-decor`:
+ * - `rest`    — di puncak sejak halaman dimuat; diam, tanpa animasi masuk.
+ * - `hidden`  — halaman dimuat sudah tergulung (tombol Back, tautan anchor);
+ *               langsung tersembunyi, tanpa animasi tarik.
+ * - `lifted`  — baru digulung turun; animasi tarik masuk ke header.
+ * - `dropped` — kembali ke puncak; animasi jatuh dan berayun.
+ * `rest` dan `hidden` sengaja dipisah dari `dropped` dan `lifted` supaya
+ * animasinya hanya berjalan sebagai jawaban atas gulungan, bukan setiap kali
+ * halaman dibuka.
+ */
+type DecorState = "rest" | "hidden" | "lifted" | "dropped"
+
+/**
  * Dibaca lewat rAF (paling banyak sekali per frame) — pola yang sama dengan
  * `TransparentHeaderProvider`. State hanya berubah saat ambang terlewati,
  * jadi menggulir di satu sisi ambang tidak memicu render ulang.
  */
-function useScrolledPast(threshold: number) {
-  const [isScrolled, setIsScrolled] = useState(false)
+function useDecorState(): DecorState {
+  const [state, setState] = useState<DecorState>("rest")
 
   useEffect(() => {
     let frame = 0
 
     const readScroll = () => {
       frame = 0
-      setIsScrolled(window.scrollY > threshold)
+      const y = window.scrollY
+      setState((prev) => {
+        const isUp = prev === "lifted" || prev === "hidden"
+        if (!isUp && y > DECOR_LIFT_AT) return "lifted"
+        if (isUp && y < DECOR_DROP_AT) return "dropped"
+        return prev
+      })
     }
 
     const handleScroll = () => {
@@ -39,18 +60,21 @@ function useScrolledPast(threshold: number) {
       frame = requestAnimationFrame(readScroll)
     }
 
-    // Halaman yang dimuat sudah tergulung (tombol Back, tautan ber-anchor)
-    // langsung mendapat keadaan yang benar.
-    readScroll()
+    // Halaman yang dimuat sudah tergulung langsung tersembunyi, tanpa animasi.
+    // Lewat rAF, bukan setState langsung di badan effect.
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      if (window.scrollY > DECOR_LIFT_AT) setState("hidden")
+    })
 
     window.addEventListener("scroll", handleScroll, { passive: true })
     return () => {
       window.removeEventListener("scroll", handleScroll)
       if (frame) cancelAnimationFrame(frame)
     }
-  }, [threshold])
+  }, [])
 
-  return isScrolled
+  return state
 }
 
 /**
@@ -68,16 +92,16 @@ export function HeaderShell({
   children: React.ReactNode
 }) {
   const { isTransparent } = useTransparentHeader()
-  const isScrolled = useScrolledPast(DECOR_RETRACT_THRESHOLD)
+  const decorState = useDecorState()
 
   return (
     <header
       // Dibaca globals.css untuk menyembunyikan lampu Natal saat header
       // melayang di atas galeri produk.
       data-transparent={isTransparent}
-      // Dibaca globals.css untuk menarik lampu Natal ke balik header begitu
-      // halaman digulung — lihat `DECOR_RETRACT_THRESHOLD`.
-      data-scrolled={isScrolled}
+      // Dibaca globals.css untuk menarik lampu Natal ke dalam header begitu
+      // halaman digulung, dan menjatuhkannya lagi di puncak — lihat `DecorState`.
+      data-decor={decorState}
       className={cn(
         "theme-chrome fixed top-0 z-50 w-full transition-colors duration-300 print:hidden",
         // Wujud melayang hanya berlaku di mobile; dari `md` ke atas header

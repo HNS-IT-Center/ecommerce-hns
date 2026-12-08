@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react"
+
 import { cn } from "@/lib/utils"
 import { r1, seededRandom } from "./random"
 
@@ -52,6 +54,8 @@ type Bulb = {
 type Strand = {
   width: number
   height: number
+  /** Jeda animasi tarik/jatuh per piksel jarak dari tengah, milidetik. */
+  stagger: number
   wire: string
   clips: number[]
   bulbs: Bulb[]
@@ -67,6 +71,7 @@ type StrandOptions = {
   sagRange: number
   perSpan: number
   scale: number
+  stagger: number
 }
 
 function buildStrand(o: StrandOptions): Strand {
@@ -121,7 +126,7 @@ function buildStrand(o: StrandOptions): Strand {
     }
   }
 
-  return { width: o.width, height: o.height, wire, clips, bulbs }
+  return { width: o.width, height: o.height, stagger: o.stagger, wire, clips, bulbs }
 }
 
 /**
@@ -132,12 +137,12 @@ function buildStrand(o: StrandOptions): Strand {
  */
 const STRANDS = {
   header: {
-    wide: buildStrand({ seed: 11, width: 2200, height: 46, span: 120, sagMin: 8, sagRange: 9, perSpan: 3, scale: 1 }),
-    compact: buildStrand({ seed: 5, width: 900, height: 34, span: 160, sagMin: 5, sagRange: 5, perSpan: 2, scale: 0.7 }),
+    wide: buildStrand({ seed: 11, width: 2200, height: 46, span: 120, sagMin: 8, sagRange: 9, perSpan: 3, scale: 1, stagger: 0.28 }),
+    compact: buildStrand({ seed: 5, width: 900, height: 34, span: 160, sagMin: 5, sagRange: 5, perSpan: 2, scale: 0.7, stagger: 0.9 }),
   },
   footer: {
-    wide: buildStrand({ seed: 23, width: 2200, height: 46, span: 130, sagMin: 7, sagRange: 8, perSpan: 3, scale: 0.95 }),
-    compact: buildStrand({ seed: 29, width: 900, height: 34, span: 160, sagMin: 5, sagRange: 5, perSpan: 2, scale: 0.7 }),
+    wide: buildStrand({ seed: 23, width: 2200, height: 46, span: 130, sagMin: 7, sagRange: 8, perSpan: 3, scale: 0.95, stagger: 0.28 }),
+    compact: buildStrand({ seed: 29, width: 900, height: 34, span: 160, sagMin: 5, sagRange: 5, perSpan: 2, scale: 0.7, stagger: 0.9 }),
   },
 } as const
 
@@ -147,6 +152,28 @@ const TONES = {
   // Di atas footer navy: kawat hijau tua tidak terlihat, jadi dipakai biru-abu.
   light: { wire: "#6f83b0", twist: "#c3cfea", clip: "#7d90bb" },
 } as const
+
+/**
+ * Variabel animasi tarik/jatuh satu bohlam (dipakai globals.css, hanya saat
+ * `header[data-decor]` memintanya — di footer dan pratinjau admin diam).
+ *
+ * `--xmas-d`  jeda: makin jauh dari TENGAH kanvas makin belakangan, sehingga
+ *             untaian terangkat bergelombang dari tengah ke kedua sisi. Tengah
+ *             kanvas = tengah layar, karena kanvasnya dipotong di tengah.
+ * `--xmas-sw` arah & besar ayunan. Diturunkan dari data bohlam yang sudah ada,
+ *             bukan dari `rand()` baru — menambah panggilan acak menggeser
+ *             seluruh susunan lampu yang sudah disetujui.
+ * `transform-origin` di fitting bohlam: ayunannya berporos di kawat.
+ */
+function bulbMotion(b: Bulb, i: number, strand: Strand): CSSProperties {
+  const delay = Math.round(Math.min(Math.abs(b.x - strand.width / 2), 1100) * strand.stagger)
+  const swing = (i % 2 === 0 ? 1 : -1) * (6 + Math.round((b.duration * 10) % 7))
+  return {
+    transformOrigin: `${b.x}px ${b.y}px`,
+    "--xmas-d": `${delay}ms`,
+    "--xmas-sw": `${swing}deg`,
+  } as CSSProperties
+}
 
 function StrandSvg({
   strand,
@@ -193,39 +220,45 @@ function StrandSvg({
 
       {/* Pendar di belakang kawat — inilah yang berkedip. */}
       {strand.bulbs.map((b, i) => (
-        <g key={`g${i}`} transform={`translate(${b.x} ${b.y}) rotate(${b.angle}) scale(${b.scale})`}>
-          <circle
-            className="xmas-glow"
-            cy="15"
-            r="15"
-            fill={`url(#${id}-h${b.color})`}
-            style={{ animationDelay: `-${b.delay}s`, animationDuration: `${b.duration}s` }}
-          />
+        <g key={`g${i}`} className="xmas-bulb" style={bulbMotion(b, i, strand)}>
+          <g transform={`translate(${b.x} ${b.y}) rotate(${b.angle}) scale(${b.scale})`}>
+            <circle
+              className="xmas-glow"
+              cy="15"
+              r="15"
+              fill={`url(#${id}-h${b.color})`}
+              style={{ animationDelay: `-${b.delay}s`, animationDuration: `${b.duration}s` }}
+            />
+          </g>
         </g>
       ))}
 
       {/* Kawat terpilin: garis utama + garis putus-putus tipis di atasnya. */}
-      <path d={strand.wire} fill="none" stroke={colors.wire} strokeWidth="1.9" strokeLinecap="round" />
-      <path d={strand.wire} fill="none" stroke={colors.twist} strokeWidth=".9" strokeDasharray="1.4 2.6" />
+      <g className="xmas-wire">
+        <path d={strand.wire} fill="none" stroke={colors.wire} strokeWidth="1.9" strokeLinecap="round" />
+        <path d={strand.wire} fill="none" stroke={colors.twist} strokeWidth=".9" strokeDasharray="1.4 2.6" />
 
-      {strand.clips.map((x, i) => (
-        <rect key={`c${i}`} x={r1(x - 1.6)} y="-.5" width="3.2" height="4.5" rx="1.2" fill={colors.clip} />
-      ))}
+        {strand.clips.map((x, i) => (
+          <rect key={`c${i}`} x={r1(x - 1.6)} y="-.5" width="3.2" height="4.5" rx="1.2" fill={colors.clip} />
+        ))}
+      </g>
 
       {strand.bulbs.map((b, i) => (
-        <g key={`b${i}`} transform={`translate(${b.x} ${b.y}) rotate(${b.angle}) scale(${b.scale})`}>
-          <path d={BULB_PATH} fill={`url(#${id}-b${b.color})`} />
-          <ellipse cx=".5" cy="11.6" rx="2.2" ry="3.8" fill={PALETTE[b.color][0]} opacity=".5" />
-          <path
-            d="M-3.4 9.6C-4.2 12.4-3.6 15.6-1.8 18.2"
-            fill="none"
-            stroke="#fff"
-            strokeWidth="1.1"
-            strokeLinecap="round"
-            opacity=".75"
-          />
-          <rect x="-2.9" y="-.6" width="5.8" height="6.6" rx="1.5" fill={`url(#${id}-socket)`} />
-          <path d="M-2.9 1.9h5.8M-2.9 3.9h5.8" stroke="#0c1a12" strokeWidth=".6" opacity=".55" />
+        <g key={`b${i}`} className="xmas-bulb" style={bulbMotion(b, i, strand)}>
+          <g transform={`translate(${b.x} ${b.y}) rotate(${b.angle}) scale(${b.scale})`}>
+            <path d={BULB_PATH} fill={`url(#${id}-b${b.color})`} />
+            <ellipse cx=".5" cy="11.6" rx="2.2" ry="3.8" fill={PALETTE[b.color][0]} opacity=".5" />
+            <path
+              d="M-3.4 9.6C-4.2 12.4-3.6 15.6-1.8 18.2"
+              fill="none"
+              stroke="#fff"
+              strokeWidth="1.1"
+              strokeLinecap="round"
+              opacity=".75"
+            />
+            <rect x="-2.9" y="-.6" width="5.8" height="6.6" rx="1.5" fill={`url(#${id}-socket)`} />
+            <path d="M-2.9 1.9h5.8M-2.9 3.9h5.8" stroke="#0c1a12" strokeWidth=".6" opacity=".55" />
+          </g>
         </g>
       ))}
     </svg>
@@ -259,7 +292,11 @@ export function ChristmasLights({
     <div
       aria-hidden="true"
       className={cn(
-        "xmas-lights pointer-events-none absolute inset-x-0 h-[46px] select-none overflow-x-clip print:hidden",
+        // `overflow-clip` ke DUA arah: saat ditarik, lampu naik melewati tepi
+        // atas kotak ini — yang berada tepat di garis bawah header — dan
+        // terpotong di sana, seolah masuk ke balik header. Tingginya 56px
+        // supaya pendar bohlam terbawah tidak ikut terpotong.
+        "xmas-lights pointer-events-none absolute inset-x-0 h-14 select-none overflow-clip print:hidden",
         className,
       )}
     >
