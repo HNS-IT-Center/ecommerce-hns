@@ -512,108 +512,63 @@
    `.xmas-lights` memotong isinya di tepi atas = garis bawah header, jadi
    bohlam yang naik melewatinya tampak masuk ke balik header, bukan memudar.
 
-   Tiap bohlam punya jeda `--xmas-d` (makin jauh dari tengah layar makin
-   belakangan) dan arah ayunan `--xmas-sw`, keduanya dari `lights.tsx`.
-   Tarik: tersentak turun sedikit, lalu melesat naik sambil berayun, dari
-   tengah ke kedua sisi. Jatuh: kawat turun duluan, bohlam menyusul
-   bergelombang, memantul, lalu berayun dan tenang. Footer & pratinjau admin
-   tidak punya `data-decor`, jadi lampunya diam. */
+   TRANSISI, BUKAN KEYFRAMES. Versi pertamanya memakai `@keyframes`, dan itu
+   kalah cepat saat pengunjung menggulir naik-turun berulang: animasi baru
+   selalu mulai dari bingkai pertamanya, jadi bohlam yang sedang naik
+   meloncat balik ke bawah dulu, dan jatuh 1,1 detik terus berjalan meski
+   halaman sudah digulung lagi. Transisi CSS berbalik dari posisi SAAT INI,
+   jadi lampu selalu langsung mengikuti arah gulungan terakhir.
+
+   Karakter gerakannya dibawa kurva:
+   - tarik: `y1` negatif = tersentak turun sedikit sebelum melesat naik;
+   - jatuh: `y2` > 1 = memantul sedikit melewati posisinya, dan ayunan
+     (`rotate`) ikut melewati nol sebelum diam.
+   Tiap bohlam berjeda `--xmas-d` (makin jauh dari tengah layar makin
+   belakangan) dan berayun ke arah `--xmas-sw`, keduanya dari `lights.tsx`.
+   Jeda tarik sengaja separuh jeda jatuh: menyingkir harus cepat, kembali
+   boleh santai. Footer & pratinjau admin tidak punya `data-decor`, jadi
+   lampunya diam. */
 .xmas-bulb,
 .xmas-wire {
   transform-box: view-box;
 }
 
+header[data-decor] .xmas-bulb {
+  transition: transform 0.7s cubic-bezier(0.34, 1.35, 0.55, 1) var(--xmas-d, 0ms);
+}
+
+header[data-decor] .xmas-wire {
+  transition: transform 0.55s cubic-bezier(0.34, 1.3, 0.55, 1);
+}
+
+header[data-decor="lifted"] .xmas-bulb,
+header[data-decor="hidden"] .xmas-bulb,
+header[data-decor="intro"] .xmas-bulb {
+  transform: translateY(-64px) rotate(calc(var(--xmas-sw, 8deg) * -1.4));
+}
+
+header[data-decor="lifted"] .xmas-wire,
+header[data-decor="hidden"] .xmas-wire,
+header[data-decor="intro"] .xmas-wire {
+  transform: translateY(-64px);
+}
+
 header[data-decor="lifted"] .xmas-bulb {
-  animation: xmas-bulb-lift 0.55s var(--xmas-d, 0ms) both;
+  transition: transform 0.42s cubic-bezier(0.55, -0.45, 0.75, 0.25) calc(var(--xmas-d, 0ms) * 0.5);
 }
 
 header[data-decor="lifted"] .xmas-wire {
-  animation: xmas-wire-lift 0.6s 0.12s both;
+  transition: transform 0.42s cubic-bezier(0.55, -0.45, 0.75, 0.25) 40ms;
 }
 
-header[data-decor="dropped"] .xmas-bulb {
-  animation: xmas-bulb-drop 1.15s var(--xmas-d, 0ms) both;
-}
-
-header[data-decor="dropped"] .xmas-wire {
-  animation: xmas-wire-drop 0.8s both;
-}
-
-/* Halaman dimuat sudah tergulung: langsung tersembunyi, tanpa animasi. */
-header[data-decor="hidden"] .xmas-lights {
-  visibility: hidden;
-}
-
-@keyframes xmas-bulb-lift {
-  0% {
-    transform: translateY(0) rotate(0deg);
-    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
-  }
-  22% {
-    transform: translateY(3px) rotate(calc(var(--xmas-sw, 8deg) * 0.6));
-    animation-timing-function: cubic-bezier(0.55, 0, 0.85, 0.35);
-  }
-  100% {
-    transform: translateY(-64px) rotate(calc(var(--xmas-sw, 8deg) * -1.4));
-  }
-}
-
-@keyframes xmas-wire-lift {
-  0% {
-    transform: translateY(0);
-    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
-  }
-  18% {
-    transform: translateY(2px);
-    animation-timing-function: cubic-bezier(0.55, 0, 0.85, 0.35);
-  }
-  100% {
-    transform: translateY(-64px);
-  }
-}
-
-@keyframes xmas-bulb-drop {
-  0% {
-    transform: translateY(-64px) rotate(calc(var(--xmas-sw, 8deg) * -1));
-    animation-timing-function: cubic-bezier(0.45, 0, 0.9, 0.55);
-  }
-  42% {
-    transform: translateY(5px) rotate(var(--xmas-sw, 8deg));
-    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
-  }
-  60% {
-    transform: translateY(-2px) rotate(calc(var(--xmas-sw, 8deg) * -0.6));
-    animation-timing-function: ease-in-out;
-  }
-  76% {
-    transform: translateY(1px) rotate(calc(var(--xmas-sw, 8deg) * 0.32));
-    animation-timing-function: ease-in-out;
-  }
-  89% {
-    transform: translateY(0) rotate(calc(var(--xmas-sw, 8deg) * -0.12));
-    animation-timing-function: ease-in-out;
-  }
-  100% {
-    transform: translateY(0) rotate(0deg);
-  }
-}
-
-@keyframes xmas-wire-drop {
-  0% {
-    transform: translateY(-64px);
-    animation-timing-function: cubic-bezier(0.45, 0, 0.9, 0.55);
-  }
-  45% {
-    transform: translateY(4px);
-    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
-  }
-  68% {
-    transform: translateY(-1.5px);
-    animation-timing-function: ease-in-out;
-  }
-  100% {
-    transform: translateY(0);
-  }
+/* `intro`: lampu menunggu di dalam header sampai halaman hidup, lalu jatuh
+   dengan transisi `dropped` di atas — animasi pembuka, sekali per pemuatan.
+   `hidden`: halaman dimuat sudah tergulung — langsung tersembunyi. */
+header[data-decor="hidden"] .xmas-bulb,
+header[data-decor="hidden"] .xmas-wire,
+header[data-decor="intro"] .xmas-bulb,
+header[data-decor="intro"] .xmas-wire {
+  transition: none;
 }
 
 /* Header melayang transparan di atas galeri produk (ponsel): lampu dan pita
@@ -707,7 +662,7 @@ header[data-decor="hidden"] .xmas-lights {
      puncak. */
   .xmas-bulb,
   .xmas-wire {
-    animation: none !important;
+    transition: none !important;
   }
 
   header[data-decor="lifted"] .xmas-lights {

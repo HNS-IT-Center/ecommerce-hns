@@ -22,16 +22,30 @@ const DECOR_DROP_AT = 24
 
 /**
  * Keadaan hiasan header, dibaca globals.css lewat `data-decor`:
- * - `rest`    — di puncak sejak halaman dimuat; diam, tanpa animasi masuk.
+ * - `intro`   — render server & hidrasi pertama: lampu masih di dalam header,
+ *               menunggu dijatuhkan (`dropped`) sesaat setelah halaman hidup.
+ * - `rest`    — di puncak, tanpa animasi masuk (pindah halaman lewat tautan;
+ *               lampunya sudah dijatuhkan di halaman pertama).
  * - `hidden`  — halaman dimuat sudah tergulung (tombol Back, tautan anchor);
  *               langsung tersembunyi, tanpa animasi tarik.
  * - `lifted`  — baru digulung turun; animasi tarik masuk ke header.
  * - `dropped` — kembali ke puncak; animasi jatuh dan berayun.
  * `rest` dan `hidden` sengaja dipisah dari `dropped` dan `lifted` supaya
  * animasinya hanya berjalan sebagai jawaban atas gulungan, bukan setiap kali
- * halaman dibuka.
+ * halaman dibuka. Gerakannya transisi CSS yang berbalik dari posisi saat
+ * itu — gulungan naik-turun beruntun tidak membuat lampu meloncat.
  */
-type DecorState = "rest" | "hidden" | "lifted" | "dropped"
+type DecorState = "intro" | "rest" | "hidden" | "lifted" | "dropped"
+
+/**
+ * Animasi jatuh pembuka hanya SEKALI per pemuatan dokumen, bukan setiap
+ * pindah halaman. Header dirender ulang di tiap halaman (lihat `Header`), jadi
+ * tanpa penanda ini lampu akan jatuh lagi setiap kali pengunjung mengklik
+ * tautan. Variabel modul hidup selama dokumennya hidup: reload atau tab baru
+ * memutar pembukanya lagi — dan memang harus, karena HTML server mengirim
+ * lampu dalam keadaan `intro` (tersembunyi).
+ */
+let introPlayed = false
 
 /**
  * Dibaca lewat rAF (paling banyak sekali per frame) — pola yang sama dengan
@@ -39,7 +53,9 @@ type DecorState = "rest" | "hidden" | "lifted" | "dropped"
  * jadi menggulir di satu sisi ambang tidak memicu render ulang.
  */
 function useDecorState(): DecorState {
-  const [state, setState] = useState<DecorState>("rest")
+  // Server dan hidrasi pertama selalu `intro`. Mount berikutnya dalam dokumen
+  // yang sama (pindah halaman lewat tautan) langsung `rest`, tanpa animasi.
+  const [state, setState] = useState<DecorState>(() => (introPlayed ? "rest" : "intro"))
 
   useEffect(() => {
     let frame = 0
@@ -48,7 +64,7 @@ function useDecorState(): DecorState {
       frame = 0
       const y = window.scrollY
       setState((prev) => {
-        const isUp = prev === "lifted" || prev === "hidden"
+        const isUp = prev === "lifted" || prev === "hidden" || prev === "intro"
         if (!isUp && y > DECOR_LIFT_AT) return "lifted"
         if (isUp && y < DECOR_DROP_AT) return "dropped"
         return prev
@@ -60,12 +76,17 @@ function useDecorState(): DecorState {
       frame = requestAnimationFrame(readScroll)
     }
 
-    // Halaman yang dimuat sudah tergulung langsung tersembunyi, tanpa animasi.
-    // Lewat rAF, bukan setState langsung di badan effect.
+    // Keadaan awal setelah halaman hidup. Lewat rAF, bukan setState langsung
+    // di badan effect: pada frame itu keadaan `intro` dari HTML server sudah
+    // terlukis, jadi transisi jatuhnya punya titik awal.
+    // - sudah tergulung (tombol Back, tautan anchor): tersembunyi, tanpa animasi;
+    // - masih `intro`: jatuhkan lampunya — animasi pembuka.
     frame = requestAnimationFrame(() => {
       frame = 0
       if (window.scrollY > DECOR_LIFT_AT) setState("hidden")
+      else setState((prev) => (prev === "intro" ? "dropped" : prev))
     })
+    introPlayed = true
 
     window.addEventListener("scroll", handleScroll, { passive: true })
     return () => {

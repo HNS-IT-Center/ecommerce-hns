@@ -164,6 +164,10 @@ const TONES = {
  *             bukan dari `rand()` baru — menambah panggilan acak menggeser
  *             seluruh susunan lampu yang sudah disetujui.
  * `transform-origin` di fitting bohlam: ayunannya berporos di kawat.
+ *
+ * `data-i/x/y` dibaca `ChristmasLightsCursor` (posisi poros tiap bohlam di
+ * kanvas) untuk mengayunkan bohlam yang disenggol kursor. Pendar dan bohlam
+ * yang sama memakai indeks yang sama supaya ikut berayun bersama.
  */
 function bulbMotion(b: Bulb, i: number, strand: Strand): CSSProperties {
   const delay = Math.round(Math.min(Math.abs(b.x - strand.width / 2), 1100) * strand.stagger)
@@ -220,7 +224,7 @@ function StrandSvg({
 
       {/* Pendar di belakang kawat — inilah yang berkedip. */}
       {strand.bulbs.map((b, i) => (
-        <g key={`g${i}`} className="xmas-bulb" style={bulbMotion(b, i, strand)}>
+        <g key={`g${i}`} className="xmas-bulb" data-i={i} data-x={b.x} data-y={b.y} style={bulbMotion(b, i, strand)}>
           <g transform={`translate(${b.x} ${b.y}) rotate(${b.angle}) scale(${b.scale})`}>
             <circle
               className="xmas-glow"
@@ -244,7 +248,7 @@ function StrandSvg({
       </g>
 
       {strand.bulbs.map((b, i) => (
-        <g key={`b${i}`} className="xmas-bulb" style={bulbMotion(b, i, strand)}>
+        <g key={`b${i}`} className="xmas-bulb" data-i={i} data-x={b.x} data-y={b.y} style={bulbMotion(b, i, strand)}>
           <g transform={`translate(${b.x} ${b.y}) rotate(${b.angle}) scale(${b.scale})`}>
             <path d={BULB_PATH} fill={`url(#${id}-b${b.color})`} />
             <ellipse cx=".5" cy="11.6" rx="2.2" ry="3.8" fill={PALETTE[b.color][0]} opacity=".5" />

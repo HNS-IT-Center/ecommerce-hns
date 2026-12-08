@@ -12,6 +12,7 @@ import { getCategories } from "@/lib/api/woocommerce/categories";
 import { getActiveThemeCss, getThemeSettings } from "@/lib/theme/settings";
 import { customerLogoutActionForClient } from "@/app/profile/actions";
 import { ChristmasLights } from "@/components/theme/christmas/lights";
+import { ChristmasLightsCursor } from "@/components/theme/christmas/lights-cursor";
 import { ChristmasSprites } from "@/components/theme/christmas/sprites";
 import { ChristmasSnowBand, ChristmasSnowfall } from "@/components/theme/christmas/snow";
 
@@ -89,9 +90,13 @@ export async function Header() {
           dalamnya — termasuk MegaMenu, SearchBar, CartBadge, AccountNav — ikut
           berubah tanpa satu pun className disentuh. */}
       <HeaderShell>
-        {/* Untaian lampu menggantung dari garis bawah header. */}
+        {/* Untaian lampu menggantung dari garis bawah header, tersibak kursor
+            di desktop. */}
         {isChristmas && (
-          <ChristmasLights placement="header" idPrefix="hdr" className="top-full -mt-[3px]" />
+          <>
+            <ChristmasLights placement="header" idPrefix="hdr" className="top-full -mt-[3px]" />
+            <ChristmasLightsCursor />
+          </>
         )}
         <div className="container relative z-10 mx-auto flex h-16 items-center px-4 md:px-6">
           {/* Mobile Layout (< md): Back - Search - Cart.
