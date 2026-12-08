@@ -528,9 +528,47 @@
    Jeda tarik sengaja separuh jeda jatuh: menyingkir harus cepat, kembali
    boleh santai. Footer & pratinjau admin tidak punya `data-decor`, jadi
    lampunya diam. */
-.xmas-bulb,
-.xmas-wire {
-  transform-box: view-box;
+/* Bohlam HTML (lihat `StrandView` di lights.tsx): jangkar berukuran nol di
+   fitting, sehingga `transform-origin: 0 0` = poros ayunannya di kawat. */
+.xmas-bulb {
+  position: absolute;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.xmas-bulb-body {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.xmas-bulb-body > svg {
+  position: absolute;
+  left: -7px;
+  top: -1px;
+  overflow: visible;
+}
+
+.xmas-glow {
+  position: absolute;
+  left: -15px;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+}
+
+/* Lampu header bergerak (tarik/jatuh, ayunan kursor): tiap bohlam dan kawat
+   jadi lapisan GPU sendiri, jadi gerakannya cukup menggeser lapisan tanpa
+   menggambar ulang. Lampu footer diam, tidak perlu. */
+header .xmas-bulb {
+  will-change: transform, rotate;
+}
+
+header .xmas-wire {
+  will-change: transform;
 }
 
 header[data-decor] .xmas-bulb {

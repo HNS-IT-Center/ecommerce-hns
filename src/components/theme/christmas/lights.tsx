@@ -163,23 +163,49 @@ const TONES = {
  * `--xmas-sw` arah & besar ayunan. Diturunkan dari data bohlam yang sudah ada,
  *             bukan dari `rand()` baru — menambah panggilan acak menggeser
  *             seluruh susunan lampu yang sudah disetujui.
- * `transform-origin` di fitting bohlam: ayunannya berporos di kawat.
- *
- * `data-i/x/y` dibaca `ChristmasLightsCursor` (posisi poros tiap bohlam di
- * kanvas) untuk mengayunkan bohlam yang disenggol kursor. Pendar dan bohlam
- * yang sama memakai indeks yang sama supaya ikut berayun bersama.
  */
 function bulbMotion(b: Bulb, i: number, strand: Strand): CSSProperties {
   const delay = Math.round(Math.min(Math.abs(b.x - strand.width / 2), 1100) * strand.stagger)
   const swing = (i % 2 === 0 ? 1 : -1) * (6 + Math.round((b.duration * 10) % 7))
   return {
-    transformOrigin: `${b.x}px ${b.y}px`,
+    left: `${b.x}px`,
+    top: `${b.y}px`,
     "--xmas-d": `${delay}ms`,
     "--xmas-sw": `${swing}deg`,
   } as CSSProperties
 }
 
-function StrandSvg({
+/** `#rrggbb` → `rgba(r, g, b, a)` untuk gradien pendar CSS. */
+function rgba(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1), 16)
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
+}
+
+/** Pendar tiap warna, sebagai gradien CSS (lihat catatan di `StrandView`). */
+const GLOWS = PALETTE.map(
+  (p) => `radial-gradient(closest-side, ${rgba(p[1], 0.5)}, ${rgba(p[1], 0.14)} 45%, ${rgba(p[1], 0)})`,
+)
+
+/**
+ * Satu untaian: kawat SVG + bohlam sebagai elemen HTML terpisah.
+ *
+ * BOHLAM SENGAJA BUKAN ELEMEN DI DALAM SVG KAWAT. Versi sebelumnya menaruh
+ * semua bohlam di satu SVG selebar 2200px, dan menggerakkan elemen di dalam
+ * SVG tidak bisa dikerjakan GPU: setiap frame animasi tarik/jatuh, ayunan
+ * kursor, dan kedip pendar memaksa browser menggambar ulang seluruh untaian
+ * — puluhan bentuk bergradien. Hasilnya patah-patah (terukur: frame 33–66ms
+ * saat ditarik). Sekarang tiap bohlam adalah `<span>` sendiri berisi SVG
+ * kecil, dan kawatnya satu `<svg>` utuh; semua gerakan hanya menggeser atau
+ * memutar lapisan yang sudah tergambar (`transform`, `rotate`, `opacity`).
+ *
+ * `.xmas-bulb` adalah jangkar berukuran nol tepat di fitting bohlam, jadi
+ * `transform-origin: 0 0` = poros ayunannya di kawat. Kemiringan dan skala
+ * bawaan bohlam ada di anak `.xmas-bulb-body`, terpisah dari gerakan.
+ *
+ * Gradien kaca bohlam didefinisikan sekali di SVG kawat dan dirujuk lewat
+ * `url(#…)` dari SVG kecil tiap bohlam — id berlaku se-dokumen.
+ */
+function StrandView({
   strand,
   id,
   tone,
@@ -193,79 +219,81 @@ function StrandSvg({
   const colors = TONES[tone]
 
   return (
-    <svg
-      width={strand.width}
-      height={strand.height}
-      viewBox={`0 0 ${strand.width} ${strand.height}`}
-      className={cn("absolute left-1/2 top-0 max-w-none -translate-x-1/2 overflow-visible", className)}
-      focusable="false"
+    <div
+      className={cn("xmas-strand absolute left-1/2 top-0 -translate-x-1/2", className)}
+      style={{ width: strand.width, height: strand.height }}
     >
-      <defs>
-        <linearGradient id={`${id}-socket`} x1="0" x2="1">
-          <stop offset="0" stopColor="#5a7a66" />
-          <stop offset=".45" stopColor="#2a4636" />
-          <stop offset="1" stopColor="#13251b" />
-        </linearGradient>
-        {PALETTE.map((p, j) => (
-          <linearGradient key={`b${j}`} id={`${id}-b${j}`} x1="0" y1="0" x2="1" y2=".3">
-            <stop offset="0" stopColor={p[0]} />
-            <stop offset=".45" stopColor={p[1]} />
-            <stop offset="1" stopColor={p[2]} />
+      <svg
+        width={strand.width}
+        height={strand.height}
+        viewBox={`0 0 ${strand.width} ${strand.height}`}
+        className="xmas-wire absolute left-0 top-0 max-w-none overflow-visible"
+        focusable="false"
+      >
+        <defs>
+          <linearGradient id={`${id}-socket`} x1="0" x2="1">
+            <stop offset="0" stopColor="#5a7a66" />
+            <stop offset=".45" stopColor="#2a4636" />
+            <stop offset="1" stopColor="#13251b" />
           </linearGradient>
-        ))}
-        {PALETTE.map((p, j) => (
-          <radialGradient key={`h${j}`} id={`${id}-h${j}`}>
-            <stop offset="0" stopColor={p[1]} stopOpacity=".5" />
-            <stop offset=".45" stopColor={p[1]} stopOpacity=".14" />
-            <stop offset="1" stopColor={p[1]} stopOpacity="0" />
-          </radialGradient>
-        ))}
-      </defs>
+          {PALETTE.map((p, j) => (
+            <linearGradient key={j} id={`${id}-b${j}`} x1="0" y1="0" x2="1" y2=".3">
+              <stop offset="0" stopColor={p[0]} />
+              <stop offset=".45" stopColor={p[1]} />
+              <stop offset="1" stopColor={p[2]} />
+            </linearGradient>
+          ))}
+        </defs>
 
-      {/* Pendar di belakang kawat — inilah yang berkedip. */}
-      {strand.bulbs.map((b, i) => (
-        <g key={`g${i}`} className="xmas-bulb" data-i={i} data-x={b.x} data-y={b.y} style={bulbMotion(b, i, strand)}>
-          <g transform={`translate(${b.x} ${b.y}) rotate(${b.angle}) scale(${b.scale})`}>
-            <circle
-              className="xmas-glow"
-              cy="15"
-              r="15"
-              fill={`url(#${id}-h${b.color})`}
-              style={{ animationDelay: `-${b.delay}s`, animationDuration: `${b.duration}s` }}
-            />
-          </g>
-        </g>
-      ))}
-
-      {/* Kawat terpilin: garis utama + garis putus-putus tipis di atasnya. */}
-      <g className="xmas-wire">
+        {/* Kawat terpilin: garis utama + garis putus-putus tipis di atasnya. */}
         <path d={strand.wire} fill="none" stroke={colors.wire} strokeWidth="1.9" strokeLinecap="round" />
         <path d={strand.wire} fill="none" stroke={colors.twist} strokeWidth=".9" strokeDasharray="1.4 2.6" />
 
         {strand.clips.map((x, i) => (
-          <rect key={`c${i}`} x={r1(x - 1.6)} y="-.5" width="3.2" height="4.5" rx="1.2" fill={colors.clip} />
+          <rect key={i} x={r1(x - 1.6)} y="-.5" width="3.2" height="4.5" rx="1.2" fill={colors.clip} />
         ))}
-      </g>
+      </svg>
 
       {strand.bulbs.map((b, i) => (
-        <g key={`b${i}`} className="xmas-bulb" data-i={i} data-x={b.x} data-y={b.y} style={bulbMotion(b, i, strand)}>
-          <g transform={`translate(${b.x} ${b.y}) rotate(${b.angle}) scale(${b.scale})`}>
-            <path d={BULB_PATH} fill={`url(#${id}-b${b.color})`} />
-            <ellipse cx=".5" cy="11.6" rx="2.2" ry="3.8" fill={PALETTE[b.color][0]} opacity=".5" />
-            <path
-              d="M-3.4 9.6C-4.2 12.4-3.6 15.6-1.8 18.2"
-              fill="none"
-              stroke="#fff"
-              strokeWidth="1.1"
-              strokeLinecap="round"
-              opacity=".75"
+        <span
+          key={i}
+          className="xmas-bulb"
+          data-i={i}
+          data-x={b.x}
+          data-y={b.y}
+          style={bulbMotion(b, i, strand)}
+        >
+          <span
+            className="xmas-bulb-body"
+            style={{ transform: `rotate(${b.angle}deg) scale(${b.scale})` }}
+          >
+            {/* Pendar — inilah yang berkedip. */}
+            <span
+              className="xmas-glow"
+              style={{
+                background: GLOWS[b.color],
+                animationDelay: `-${b.delay}s`,
+                animationDuration: `${b.duration}s`,
+              }}
             />
-            <rect x="-2.9" y="-.6" width="5.8" height="6.6" rx="1.5" fill={`url(#${id}-socket)`} />
-            <path d="M-2.9 1.9h5.8M-2.9 3.9h5.8" stroke="#0c1a12" strokeWidth=".6" opacity=".55" />
-          </g>
-        </g>
+            <svg width="14" height="25" viewBox="-7 -1 14 25" focusable="false">
+              <path d={BULB_PATH} fill={`url(#${id}-b${b.color})`} />
+              <ellipse cx=".5" cy="11.6" rx="2.2" ry="3.8" fill={PALETTE[b.color][0]} opacity=".5" />
+              <path
+                d="M-3.4 9.6C-4.2 12.4-3.6 15.6-1.8 18.2"
+                fill="none"
+                stroke="#fff"
+                strokeWidth="1.1"
+                strokeLinecap="round"
+                opacity=".75"
+              />
+              <rect x="-2.9" y="-.6" width="5.8" height="6.6" rx="1.5" fill={`url(#${id}-socket)`} />
+              <path d="M-2.9 1.9h5.8M-2.9 3.9h5.8" stroke="#0c1a12" strokeWidth=".6" opacity=".55" />
+            </svg>
+          </span>
+        </span>
       ))}
-    </svg>
+    </div>
   )
 }
 
@@ -305,11 +333,11 @@ export function ChristmasLights({
       )}
     >
       {density === "compact" ? (
-        <StrandSvg strand={strands.compact} id={`${idPrefix}-c`} tone={tone} />
+        <StrandView strand={strands.compact} id={`${idPrefix}-c`} tone={tone} />
       ) : (
         <>
-          <StrandSvg strand={strands.compact} id={`${idPrefix}-c`} tone={tone} className="sm:hidden" />
-          <StrandSvg strand={strands.wide} id={`${idPrefix}-w`} tone={tone} className="hidden sm:block" />
+          <StrandView strand={strands.compact} id={`${idPrefix}-c`} tone={tone} className="sm:hidden" />
+          <StrandView strand={strands.wide} id={`${idPrefix}-w`} tone={tone} className="hidden sm:block" />
         </>
       )}
     </div>

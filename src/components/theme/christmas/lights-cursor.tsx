@@ -25,6 +25,8 @@ import { useEffect, useRef } from "react"
  * dipakai globals.css untuk animasi tarik/jatuh saat halaman digulung. Kedua
  * properti itu digabungkan browser, jadi ayunan kursor dan tarik-gulir tidak
  * saling menimpa. Porosnya `transform-origin` di fitting bohlam (`lights.tsx`).
+ * Tiap bohlam lapisan GPU sendiri (`will-change` di globals.css), jadi
+ * menulis `rotate` per frame tidak memaksa browser menggambar ulang.
  *
  * Hanya bekerja selama lampu menggantung (`data-decor` = `rest`/`dropped` di
  * `HeaderShell`). Saat ditarik masuk karena halaman digulung, bohlam kembali
@@ -49,8 +51,7 @@ type BulbState = {
   /** Poros bohlam di layar (header `fixed`, jadi tidak berubah saat digulung). */
   x: number
   y: number
-  /** Pendar dan kaca bohlam — berayun bersama. */
-  els: SVGGElement[]
+  el: HTMLElement
   angle: number
   velocity: number
 }
@@ -68,15 +69,14 @@ export function ChristmasLightsCursor() {
     let headerBottom = 0
 
     const apply = (bulb: BulbState) => {
-      const value = bulb.angle === 0 ? "" : `${bulb.angle.toFixed(2)}deg`
-      for (const el of bulb.els) el.style.rotate = value
+      bulb.el.style.rotate = bulb.angle === 0 ? "" : `${bulb.angle.toFixed(2)}deg`
     }
 
     /**
-     * Petakan poros tiap bohlam ke koordinat layar. Kanvas lampu digambar 1:1
-     * (lebar SVG = lebar viewBox), jadi cukup ditambah posisi SVG-nya. Hanya
-     * kanvas yang sedang tampil (ringkas di ponsel, lebar dari `sm`) yang
-     * dipakai, dan bohlam di luar layar diabaikan.
+     * Petakan poros tiap bohlam ke koordinat layar: posisinya di kanvas
+     * (`data-x/y`) ditambah posisi kanvasnya. Hanya kanvas yang sedang tampil
+     * (ringkas di ponsel, lebar dari `sm`) yang dipakai, dan bohlam di luar
+     * layar diabaikan.
      */
     const measure = () => {
       for (const bulb of bulbs) {
@@ -87,31 +87,21 @@ export function ChristmasLightsCursor() {
       bulbs = []
       headerBottom = header.getBoundingClientRect().bottom
 
-      const svg = Array.from(header.querySelectorAll<SVGSVGElement>(".xmas-lights svg")).find(
+      const strand = Array.from(header.querySelectorAll<HTMLElement>(".xmas-lights .xmas-strand")).find(
         (el) => el.getBoundingClientRect().width > 0,
       )
-      if (!svg) return
-      const rect = svg.getBoundingClientRect()
+      if (!strand) return
+      const rect = strand.getBoundingClientRect()
 
-      const byIndex = new Map<string, BulbState>()
-      for (const el of svg.querySelectorAll<SVGGElement>("g.xmas-bulb")) {
-        const key = el.dataset.i ?? ""
-        let bulb = byIndex.get(key)
-        if (!bulb) {
-          bulb = {
-            x: rect.left + Number(el.dataset.x),
-            y: rect.top + Number(el.dataset.y),
-            els: [],
-            angle: 0,
-            velocity: 0,
-          }
-          byIndex.set(key, bulb)
-        }
-        bulb.els.push(el)
-      }
-      bulbs = Array.from(byIndex.values()).filter(
-        (bulb) => bulb.x > -REACH && bulb.x < window.innerWidth + REACH,
-      )
+      bulbs = Array.from(strand.querySelectorAll<HTMLElement>(".xmas-bulb"))
+        .map((el) => ({
+          x: rect.left + Number(el.dataset.x),
+          y: rect.top + Number(el.dataset.y),
+          el,
+          angle: 0,
+          velocity: 0,
+        }))
+        .filter((bulb) => bulb.x > -REACH && bulb.x < window.innerWidth + REACH)
     }
 
     let cursorX = 0
