@@ -9,12 +9,11 @@ import { AccountNav } from "./account-nav";
 import { HeaderMobileBar } from "./header-mobile-bar";
 import { HeaderShell, HeaderSpacer } from "./header-shell";
 import { getCategories } from "@/lib/api/woocommerce/categories";
-import { getThemeSettings } from "@/lib/theme/settings";
+import { getActiveThemeCss, getThemeSettings } from "@/lib/theme/settings";
 import { customerLogoutActionForClient } from "@/app/profile/actions";
-import {
-  ChristmasHeaderDecor,
-  ChristmasHeaderPattern,
-} from "@/components/theme/christmas-decor";
+import { ChristmasLights } from "@/components/theme/christmas/lights";
+import { ChristmasSprites } from "@/components/theme/christmas/sprites";
+import { ChristmasSnowBand, ChristmasSnowfall } from "@/components/theme/christmas/snow";
 
 export async function Header() {
   // Dua pembacaan ini independen, jadi dijalankan berbarengan. Status login
@@ -23,7 +22,7 @@ export async function Header() {
   // itu menandai SETIAP halaman yang me-render Header (yaitu semuanya) sebagai
   // dynamic, termasuk yang sebelumnya statis (/cart, /faq, dst). `AccountNav`
   // membaca statusnya sendiri lewat `/api/auth/me` di klien.
-  const [categories, theme, prebuild] = await Promise.all([
+  const [categories, theme, themeCss, prebuild] = await Promise.all([
     // `perPage` harus menampung SELURUH kategori, bukan 100 pertama.
     // Daftarnya diurutkan alfabetis, jadi batas 100 memotong ekor abjad tanpa
     // pesan apa pun: menambah 10 sub-kategori berhuruf A–R pada 28 September
@@ -31,6 +30,7 @@ export async function Header() {
     // lenyap dari menu. Angkanya disamakan dengan /shop dan /search (500).
     getCategories({ hideEmpty: true, perPage: 500 }),
     getThemeSettings(),
+    getActiveThemeCss(),
     getPcPrebuildConfig(),
   ]);
 
@@ -58,16 +58,41 @@ export async function Header() {
   const showPrebuild = prebuild.enabled;
 
   const isChristmas = theme.activeChromeThemeId === "christmas";
+  // Bingkai kartu memakai simbol dari `ChristmasSprites`, jadi sprite ikut
+  // dirender kalau HANYA tema kartunya yang Natal.
+  const needsSprites = isChristmas || theme.activeCardThemeId === "christmas";
 
   return (
     <>
+      {/* CSS tema aktif. SELALU dirender, termasuk saat temanya "default" —
+          tema default mengirim blok reset (lihat `themeToCss`), jadi yang
+          berubah antar tema hanya ISI elemen ini, dan isi baru selalu menimpa
+          yang lama.
+
+          DI SINI, BUKAN DI ROOT LAYOUT. Root layout tidak dirender ulang saat
+          pengunjung berpindah halaman lewat tautan — Next hanya mengambil
+          segmen yang berubah. Selama `<style>` tema dan hiasannya tinggal di
+          sana, tab yang dibuka sebelum tema diganti terus memakai tema lama
+          sampai di-hard refresh: itulah gejala "tema Natal masih nyangkut"
+          setelah dimatikan. Header dirender oleh SETIAP halaman toko, jadi
+          tiap perpindahan halaman membawa tema terbaru.
+
+          Tetap HTML hasil render server, bukan `useEffect`/localStorage —
+          warnanya sudah benar pada lukisan pertama, tanpa kedipan tema. */}
+      <style id="theme-vars" dangerouslySetInnerHTML={{ __html: themeCss }} />
+      {needsSprites && <ChristmasSprites />}
+      {/* Lapis salju belakang: `fixed` di balik isi halaman. */}
+      {isChristmas && <ChristmasSnowfall />}
       {/* `theme-chrome` = titik cantol Theme Editor. Token di dalam scope ini
-          didefinisikan ulang oleh CSS yang disuntik root layout, dan karena
+          didefinisikan ulang oleh `<style id="theme-vars">` di atas, dan karena
           custom property diwarisi, seluruh `bg-background`/`text-foreground` di
           dalamnya — termasuk MegaMenu, SearchBar, CartBadge, AccountNav — ikut
           berubah tanpa satu pun className disentuh. */}
       <HeaderShell>
-        {isChristmas && <ChristmasHeaderDecor />}
+        {/* Untaian lampu menggantung dari garis bawah header. */}
+        {isChristmas && (
+          <ChristmasLights placement="header" idPrefix="hdr" className="top-full -mt-[3px]" />
+        )}
         <div className="container relative z-10 mx-auto flex h-16 items-center px-4 md:px-6">
           {/* Mobile Layout (< md): Back - Search - Cart.
               BackButton menyembunyikan dirinya sendiri di luar halaman detail. */}
@@ -107,12 +132,16 @@ export async function Header() {
       </HeaderShell>
       {/* Spacer to prevent content from jumping under the fixed header.
 
-        Juga jadi jangkar setrip pola salju: header sendiri `fixed`, jadi
-        apa pun yang dipasang di dalamnya ikut menempel di layar dan tidak
-        pernah tergulung. Spacer ini bagian normal dari aliran halaman, jadi
-        setripnya ikut naik saat halaman digulung — persis yang diinginkan. */}
+        Juga jadi jangkar pita salju depan: header sendiri `fixed`, jadi apa
+        pun yang dipasang di dalamnya ikut menempel di layar dan tidak pernah
+        tergulung. Spacer ini bagian normal dari aliran halaman, jadi pita
+        saljunya ikut naik saat halaman digulung — persis yang diinginkan. */}
       <HeaderSpacer>
-        {isChristmas && <ChristmasHeaderPattern />}
+        {isChristmas && (
+          <div className="absolute inset-x-0 top-full">
+            <ChristmasSnowBand />
+          </div>
+        )}
       </HeaderSpacer>
     </>
   );

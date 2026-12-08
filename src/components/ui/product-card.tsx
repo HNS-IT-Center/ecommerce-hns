@@ -17,7 +17,7 @@ import { useFlyToCart } from "@/components/providers/fly-to-cart-provider"
 import { useState } from "react"
 import { useIsHydrated } from "@/hooks/use-is-hydrated"
 import { QuickViewModal } from "@/components/ui/quick-view-modal"
-import { ChristmasCardDecor } from "@/components/theme/christmas-card-decor"
+import { ChristmasCardFrame } from "@/components/theme/christmas/card-frame"
 
 export interface Product {
   id: string
@@ -144,13 +144,20 @@ Hallo Saya ingin menanyakan soal Product ${product.name} dengan harga ${formatRu
 
   return (
     <>
-      <div className="theme-card group relative flex flex-col rounded-xl bg-card shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
+      <div className="theme-card xmas-card group relative flex flex-col rounded-xl bg-card shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
         <Link
           href={`/product/${product.slug}`}
           className="absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
         >
           <span className="sr-only">{product.name}</span>
         </Link>
+
+        {/* Bingkai Natal: tumpukan salju di tepi atas + setangkai holly. Tidak
+            diberi kondisi di React — gerbangnya `--card-decor` di CSS (hanya
+            diset tema kartu Natal) dan sprite yang hanya ada saat tema Natal
+            aktif. Kartu ini dipakai di belasan tempat; mengoper prop tema ke
+            semuanya berarti belasan jalur yang bisa lupa diperbarui. */}
+        <ChristmasCardFrame seed={String(product.id ?? product.slug)} />
 
         {/* Badge sudut. Diskon menang atas badge apa pun, lalu Hot, lalu New —
             urutan yang sama dengan `getProductBadge`. Semuanya memakai
@@ -206,12 +213,6 @@ Hallo Saya ingin menanyakan soal Product ${product.name} dengan harga ${formatRu
                kartu. Ikonnya sendiri tetap memakai warna tema. */
             fallbackClassName="bg-white"
           />
-
-          {/* Hiasan Natal saat hover. Tidak diberi kondisi di React: seluruh
-            gerbangnya ada di CSS lewat `--card-decor`, yang hanya diset tema
-            kartu Natal. Kartu ini dipakai di sebelas tempat — mengoper prop
-            tema ke semuanya berarti sebelas jalur yang bisa lupa diperbarui. */}
-          <ChristmasCardDecor />
 
           {/* Quick View Hover State (Desktop) */}
           <div className="absolute inset-0 z-20 hidden md:flex items-center justify-center opacity-0 transition-opacity duration-300 group-hover/image:opacity-100 group-hover/image:bg-background/40 group-hover/image:backdrop-blur-sm pointer-events-none">

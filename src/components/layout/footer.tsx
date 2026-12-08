@@ -16,7 +16,9 @@ import { getFooterMode } from "@/lib/api/footer-mode"
 import WhatsappIcon from "@/components/icons/whatsapp-icon"
 import { env } from "@/config/env"
 import { getThemeSettings } from "@/lib/theme/settings"
-import { ChristmasFooterDecor, ChristmasFooterPattern } from "@/components/theme/christmas-decor"
+import { ChristmasLights } from "@/components/theme/christmas/lights"
+import { ChristmasFooterSnow } from "@/components/theme/christmas/snow"
+import { cn } from "@/lib/utils"
 import { InstallAppButton } from "@/features/pwa/components/install-app-button"
 
 export async function Footer() {
@@ -48,12 +50,23 @@ export async function Footer() {
     <footer
       className="theme-chrome relative border-t border-white/15 bg-[var(--footer-bg,#0d2959)] text-[var(--footer-fg,#ffffff)] print:hidden"
     >
-      {isChristmas && <ChristmasFooterPattern />}
-      {isChristmas && <ChristmasFooterDecor />}
+      {/* Tema Natal: untaian lampu di tepi atas, salju putih yang turun di
+          belakang isi footer, dan barisan cemara bersalju di dasarnya. */}
+      {isChristmas && (
+        <ChristmasLights placement="footer" idPrefix="ftr" className="top-0 z-20 -mt-[3px]" />
+      )}
+      {isChristmas && <ChristmasFooterSnow />}
       {/* `relative z-10` menaikkan isi footer ke atas lapisan pola di
           belakangnya — tanpa ini teksnya tetap terbaca, tapi berada di lapisan
           yang sama dan urutannya bergantung pada urutan DOM saja. */}
-      <div className="container relative z-10 mx-auto px-4 md:px-6 py-12 md:py-16">
+      <div
+        className={cn(
+          "container relative z-10 mx-auto px-4 md:px-6 py-12 md:py-16",
+          // Ruang untuk barisan cemara, supaya baris hak cipta tidak duduk di
+          // atas pohon.
+          isChristmas && "pb-24 md:pb-24",
+        )}
+      >
         <div className="grid gap-8 md:grid-cols-4 lg:gap-12">
           
           {/* Col 1 */}
@@ -266,7 +279,11 @@ export async function Footer() {
             © 2026 HNS IT Center
             {footerMode === "identitas" && <> — {COMPANY_LEGAL_NAME}</>}. All rights reserved.
           </p>
-          <p>Batam - Kepulauan Riau - Indonesia</p>
+          {isChristmas ? (
+            <p className="font-semibold text-[#f6d488]">Selamat Natal &amp; Tahun Baru</p>
+          ) : (
+            <p>Batam - Kepulauan Riau - Indonesia</p>
+          )}
         </div>
       </div>
     </footer>

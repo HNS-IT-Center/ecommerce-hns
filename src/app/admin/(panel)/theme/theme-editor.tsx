@@ -12,6 +12,7 @@ import type { Theme, ThemeSettings } from "@/lib/theme/types"
 import { applyTheme, type ThemeScope } from "./actions"
 import { ChromePreview } from "./chrome-preview"
 import { CardPreview } from "./card-preview"
+import { ChristmasSprites } from "@/components/theme/christmas/sprites"
 
 type Props = { settings: ThemeSettings }
 
@@ -24,7 +25,7 @@ type Props = { settings: ThemeSettings }
  * render.
  */
 const DECOR_SWATCHES: Record<string, string[]> = {
-  christmas: ["#c1121f", "#0b6b4f", "#c9992e"],
+  christmas: ["#ec3013", "#1f4d3a", "#c8952a"],
 }
 
 function ThemeSwatches({ theme, scope }: { theme: Theme; scope: ThemeScope }) {
@@ -169,11 +170,18 @@ function ThemePanel({
           </div>
 
           {/*
-            Wrapper ber-scope dengan variabel di-set inline — mekanisme yang
-            SAMA PERSIS dengan produksi (lihat root layout). Karena itu, yang
-            terlihat di kotak ini benar-benar mewakili hasil akhirnya, dan
-            tampilan panel admin di sekitarnya tidak ikut terpengaruh.
+            Wrapper ber-scope dengan variabel di-set inline. Token dan
+            nilainya sama dengan yang disuntik `Header` di toko (keduanya dari
+            `themeToCss`), hanya jalurnya yang beda: di toko lewat
+            `<style id="theme-vars">`, di sini lewat atribut `style`. Panel
+            admin di sekitarnya tidak ikut terpengaruh.
+
+            `ChristmasSprites` = simbol holly, salju kartu, dan keping salju
+            yang dipakai hiasan Natal di kedua pratinjau. Di toko ia dipasang
+            `Header`; panel admin tidak punya Header, jadi dipasang di sini
+            selama tema Natal yang sedang dipilih.
           */}
+          {selected.id === "christmas" && <ChristmasSprites />}
           <div
             className={scope === "chrome" ? "theme-chrome" : "theme-card"}
             style={themeToStyle(selected, scope)}

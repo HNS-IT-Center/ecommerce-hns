@@ -95,7 +95,9 @@ export function DealsCarousel({ products }: DealsCarouselProps) {
   useCarouselAutoplay(emblaApi, 4000)
 
   return (
-    <div className="overflow-hidden pb-4" ref={emblaRef}>
+    // `pt-4 -mt-4`: ruang untuk salju & holly bingkai Natal yang menyembul di
+    // atas kartu — tanpa itu `overflow-hidden` memotongnya.
+    <div className="-mt-4 overflow-hidden pb-4 pt-4" ref={emblaRef}>
       <div className="flex touch-pan-y -ml-4">
         {products.map((product, index) => (
           <div key={product.id} className="min-w-0 flex-none pl-4 w-1/2 md:w-1/4 lg:w-1/5 xl:w-1/6">

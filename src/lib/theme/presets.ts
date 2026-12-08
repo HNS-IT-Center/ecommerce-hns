@@ -29,7 +29,8 @@ export const PRESET_THEMES: readonly Theme[] = [
   {
     id: "christmas",
     name: "Natal",
-    description: "Hiasan Natal di navbar, footer, dan dock. Latar tetap putih.",
+    description:
+      "Lampu Natal di header & footer, salju turun, dan bingkai salju + holly di kartu produk. Latar tetap putih.",
     /**
      * Latar SENGAJA tidak diubah.
      *
@@ -40,19 +41,20 @@ export const PRESET_THEMES: readonly Theme[] = [
      * keterbacaan yang tidak sebanding dengan hasilnya.
      *
      * Yang dipakai sekarang: latar tetap putih, kemeriahan sepenuhnya datang
-     * dari aset hiasan (lihat `components/theme/christmas-*`). Hanya aksen
+     * dari hiasan di `components/theme/christmas/`. Hanya aksen
      * merah pada harga & badge yang diubah — itu pun ke MERAH, warna yang
      * memang sudah dipakai kartu produk, jadi tidak ada yang terasa asing.
      *
      * PALET mengikuti kit desain di `public/christmas-theme/`, bukan tebakan
      * sendiri: #ec3013 accent, #1f4d3a pine, #c8952a gold, #201e1d ink. Nilai
-     * ini juga dipakai komponen hiasan, jadi harga di kartu produk dan bola
-     * natal di navbar memakai merah yang sama persis — dua merah yang beda
+     * ini juga dipakai komponen hiasan, jadi harga di kartu produk dan bohlam
+     * merah di untaian lampu memakai merah yang senada — dua merah yang beda
      * tipis di satu layar terbaca sebagai salah cetak, bukan variasi.
      */
     tokens: {
-      // Menyalakan ikon keranjang Sinterklas di navbar. Latar chrome sengaja
-      // tetap tidak diisi — lihat catatan panjang di atas.
+      // Menyalakan tutup emas "bola Natal" di angka keranjang. Lampu dan salju
+      // header/footer dipasang langsung oleh `Header`/`Footer` saat tema ini
+      // aktif. Latar chrome sengaja tetap tidak diisi — lihat catatan di atas.
       chromeDecor: true,
       cardPrice: "#ec3013",
       cardBadgeSale: "#ec3013",
@@ -61,8 +63,9 @@ export const PRESET_THEMES: readonly Theme[] = [
       cardBadgeHotFold: "#143528",
       cardBadgeNew: "#ec3013",
       cardBadgeNewFold: "#b5240e",
-      // Menyalakan hiasan hover di kartu produk. Hanya tema INI yang
-      // menyalakannya — preset musiman lain tetap memakai kartu polos.
+      // Menyalakan bingkai salju + holly, garis emas, dan badge label kado di
+      // kartu produk. Hanya tema INI yang menyalakannya — preset musiman lain
+      // tetap memakai kartu polos.
       cardDecor: true,
     },
   },

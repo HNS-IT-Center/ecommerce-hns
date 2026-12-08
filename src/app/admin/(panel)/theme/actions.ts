@@ -1,6 +1,6 @@
 "use server"
 
-import { revalidatePath, revalidateTag } from "next/cache"
+import { revalidatePath, updateTag } from "next/cache"
 
 import { requirePermission } from "@/lib/auth"
 import { getPrisma } from "@/lib/prisma/client"
@@ -38,15 +38,28 @@ export async function applyTheme(scope: ThemeScope, themeId: string) {
     create: { key: THEME_SETTING_KEY, value: next },
   })
 
-  revalidateTag(THEME_CACHE_TAG, "max")
+  /**
+   * `updateTag`, BUKAN `revalidateTag(tag, "max")`.
+   *
+   * Di Next 16, `revalidateTag` dengan profil "max" berarti
+   * stale-while-revalidate: permintaan BERIKUTNYA masih menerima pengaturan
+   * tema lama, sementara yang baru diambil di belakang. Akibatnya setelah tema
+   * dimatikan, halaman pertama yang dibuka tiap pengunjung masih bertema Natal
+   * — dan karena tiap halaman punya entri cache render sendiri, gejalanya
+   * terlihat acak: sebagian halaman sudah normal, sebagian "nyangkut".
+   * `updateTag` (khusus server action) langsung mengedaluwarsakan cache-nya,
+   * jadi permintaan berikutnya pasti membaca database.
+   *
+   * Pasangannya ada di `components/layout/header.tsx`: CSS tema dan hiasannya
+   * dirender di Header (per halaman), bukan root layout, supaya tab yang sudah
+   * terbuka ikut berganti tema saat pengunjung berpindah halaman.
+   */
+  updateTag(THEME_CACHE_TAG)
 
   /**
-   * Argumen "layout" WAJIB ada.
-   *
-   * CSS temanya disuntik di ROOT LAYOUT, jadi `revalidatePath("/")` saja hanya
-   * menyegarkan render beranda — halaman lain yang sudah ter-prerender tetap
-   * memegang CSS tema lama. Gejalanya menyesatkan: sebagian halaman bertema,
-   * sebagian tidak, dan sulit ditelusuri.
+   * Argumen "layout" WAJIB ada: semua halaman toko merender `Header`, jadi
+   * seluruh pohon di bawah "/" harus dianggap basi — `revalidatePath("/")`
+   * saja hanya menyegarkan beranda.
    */
   revalidatePath("/", "layout")
   revalidatePath("/admin/theme")

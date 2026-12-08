@@ -27,8 +27,8 @@ export type ThemeTokens = {
   /** Header, Footer, dan Mobile Dock — dikendalikan tab pertama. */
   chrome?: ThemeSurface
   /**
-   * Menyalakan hiasan chrome bertema — sekarang: ikon keranjang Sinterklas
-   * di navbar.
+   * Menyalakan hiasan chrome bertema yang hidup di komponen klien — sekarang:
+   * tutup emas "bola Natal" di angka keranjang (`.xmas-bauble`).
    *
    * Sakelar, bukan warna. Menghasilkan `--chrome-decor:1` di dalam scope
    * `.theme-chrome`, dan CSS yang memilih ikonnya membaca variabel itu.
@@ -51,7 +51,8 @@ export type ThemeTokens = {
   /** Bayangan lipatan badge "NEW" — versi lebih gelap dari `cardBadgeNew`. */
   cardBadgeNewFold?: string
   /**
-   * Menyalakan hiasan hover di kartu produk (untaian, pohon, manusia salju).
+   * Menyalakan hiasan kartu produk: bingkai salju + holly, garis emas, dan
+   * badge label kado (`.xmas-card*`, `.xmas-tag*` di globals.css).
    *
    * Bukan warna, melainkan sakelar — karena itu tidak lewat `declare()` yang
    * memvalidasi warna. Satu-satunya nilai yang diterima adalah `true`, dan

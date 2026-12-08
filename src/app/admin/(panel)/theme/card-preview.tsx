@@ -3,6 +3,9 @@
 import { ShoppingBag, Star } from "lucide-react"
 
 import { formatRupiah } from "@/lib/utils"
+import FlameIcon from "@/components/icons/fire-icon"
+import { FoldedBadge } from "@/components/ui/folded-badge"
+import { ChristmasCardFrame } from "@/components/theme/christmas/card-frame"
 
 /**
  * Tiruan kartu produk untuk kotak pratinjau.
@@ -16,21 +19,23 @@ import { formatRupiah } from "@/lib/utils"
  * Kotak gambarnya `bg-white` MENTAH, bukan token — sama seperti kartu
  * aslinya, karena foto produk PNG berlatar putih. Jadi ia memang tidak ikut
  * berubah saat warna tema diganti, dan pratinjau ini harus menunjukkan itu.
+ *
+ * Badge dan bingkai Natal-nya BUKAN tiruan: `FoldedBadge` dan
+ * `ChristmasCardFrame` yang sama dengan kartu asli, ditambah kelas `xmas-card`.
+ * Ketiganya digerbang `--card-decor`, yang diset inline oleh `ThemeEditor`
+ * saat tema Natal dipilih — jadi label kado, salju, dan holly di sini persis
+ * yang akan tampil di toko.
  */
 export function CardPreview() {
   return (
-    <div className="grid grid-cols-2 gap-3">
+    // `pt-4`: ruang untuk salju & holly yang menyembul di atas kartu.
+    <div className="grid grid-cols-2 gap-3 pt-4">
       {/* Kartu dengan badge diskon */}
-      <div className="relative flex flex-col rounded-xl bg-card shadow-md">
-        <div className="absolute -left-1.5 top-3 z-10 drop-shadow-sm">
-          <div className="rounded-r-md rounded-tl-md bg-(--card-badge-sale) px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
-            20%
-          </div>
-          <div
-            className="h-1.5 w-1.5 bg-(--card-badge-sale-fold)"
-            style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%)" }}
-          />
-        </div>
+      <div className="xmas-card relative flex flex-col rounded-xl bg-card shadow-md">
+        <ChristmasCardFrame seed="preview-sale" />
+        <FoldedBadge colorClass="bg-(--card-badge-sale)" foldColorClass="bg-(--card-badge-sale-fold)">
+          20%
+        </FoldedBadge>
 
         <div className="flex aspect-square w-full items-center justify-center rounded-t-xl bg-white">
           <ShoppingBag className="h-8 w-8 text-muted-foreground/30" />
@@ -60,16 +65,15 @@ export function CardPreview() {
       </div>
 
       {/* Kartu dengan badge HOT */}
-      <div className="relative flex flex-col rounded-xl bg-card shadow-md">
-        <div className="absolute -left-1.5 top-3 z-10 drop-shadow-sm">
-          <div className="rounded-r-md rounded-tl-md bg-(--card-badge-hot) px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white">
-            HOT
-          </div>
-          <div
-            className="h-1.5 w-1.5 bg-(--card-badge-hot-fold)"
-            style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%)" }}
-          />
-        </div>
+      <div className="xmas-card relative flex flex-col rounded-xl bg-card shadow-md">
+        <ChristmasCardFrame seed="preview-hot" />
+        <FoldedBadge
+          colorClass="bg-(--card-badge-hot)"
+          foldColorClass="bg-(--card-badge-hot-fold)"
+          icon={<FlameIcon size={12} className="text-white" />}
+        >
+          HOT
+        </FoldedBadge>
 
         <div className="flex aspect-square w-full items-center justify-center rounded-t-xl bg-white">
           <ShoppingBag className="h-8 w-8 text-muted-foreground/30" />

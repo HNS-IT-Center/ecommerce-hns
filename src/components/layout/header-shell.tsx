@@ -21,6 +21,9 @@ export function HeaderShell({
 
   return (
     <header
+      // Dibaca globals.css untuk menyembunyikan lampu Natal saat header
+      // melayang di atas galeri produk.
+      data-transparent={isTransparent}
       className={cn(
         "theme-chrome fixed top-0 z-50 w-full transition-colors duration-300 print:hidden",
         // Wujud melayang hanya berlaku di mobile; dari `md` ke atas header
@@ -48,7 +51,10 @@ export function HeaderSpacer({ children }: { children?: React.ReactNode }) {
   const { isTransparent } = useTransparentHeader()
 
   return (
-    <div className={cn("relative w-full", isTransparent ? "h-0 md:h-16" : "h-16")}>
+    <div
+      data-transparent={isTransparent}
+      className={cn("relative w-full", isTransparent ? "h-0 md:h-16" : "h-16")}
+    >
       {children}
     </div>
   )

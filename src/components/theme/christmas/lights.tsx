@@ -1,0 +1,276 @@
+import { cn } from "@/lib/utils"
+import { r1, seededRandom } from "./random"
+
+/**
+ * Untaian lampu Natal — satu-satunya motif tema Natal di header dan footer.
+ *
+ * BENTUKNYA SENGAJA TIDAK SERAGAM. Versi pertama rancangan ini memakai jarak,
+ * lendutan, dan kemiringan yang sama untuk semua bohlam, dan hasilnya terbaca
+ * kaku seperti pola stempel. Di sini:
+ *   - jarak antar jepit dan dalamnya lendutan kawat diacak per bentang,
+ *   - bohlam menggantung TEGAK LURUS kawat lalu ditarik gravitasi (setengah
+ *     sudut kawat + sedikit acak), jadi yang di lereng kawat ikut miring,
+ *   - warna diacak tanpa dua tetangga sama, ukurannya beda-beda tipis,
+ *   - tiap bohlam berkedip dengan irama dan jedanya sendiri.
+ *
+ * TANPA JAVASCRIPT DI KLIEN. Susunannya dihitung sekali saat modul dimuat,
+ * dengan benih tetap, pada kanvas yang LEBIH LEBAR dari layar mana pun lalu
+ * dipotong di tengah oleh pembungkusnya (`overflow-x: clip`). Menggambar ulang
+ * mengikuti lebar layar butuh ResizeObserver di klien; dengan kanvas lebar
+ * yang dipotong, bohlam tidak pernah diregangkan dan server cukup mengirim
+ * SVG jadi.
+ *
+ * DUA KEPADATAN. Ponsel mendapat kanvas tersendiri dengan bohlam lebih kecil,
+ * bentang lebih panjang, dan dua bohlam per bentang (desktop tiga) — sekitar
+ * sepertiga kepadatan desktop. Di layar 390px untaian sepadat desktop terasa
+ * mengurung header.
+ */
+
+/** [kilau, warna, bayangan] tiap warna bohlam — merah, emas, hijau, biru, putih hangat. */
+const PALETTE = [
+  ["#ffa08a", "#e8341c", "#9a1806"],
+  ["#ffe7ae", "#f2a93b", "#a9640d"],
+  ["#abeecb", "#23a064", "#0f5c37"],
+  ["#bcd8ff", "#3a7ee0", "#1b4396"],
+  ["#fffdf4", "#ffe6ad", "#cfa158"],
+] as const
+
+/** Kaca bohlam bergaya C9, digambar mengarah ke bawah dari fitting di titik 0,0. */
+const BULB_PATH =
+  "M0 5.2C4.6 5.2 6.2 9.8 5.8 13.4 5.3 17.2 2.7 20.8 0 23.4-2.7 20.8-5.3 17.2-5.8 13.4-6.2 9.8-4.6 5.2 0 5.2Z"
+
+type Bulb = {
+  x: number
+  y: number
+  angle: number
+  scale: number
+  color: number
+  delay: number
+  duration: number
+}
+
+type Strand = {
+  width: number
+  height: number
+  wire: string
+  clips: number[]
+  bulbs: Bulb[]
+}
+
+type StrandOptions = {
+  seed: number
+  width: number
+  height: number
+  /** Jarak rata-rata antar jepit, piksel. */
+  span: number
+  sagMin: number
+  sagRange: number
+  perSpan: number
+  scale: number
+}
+
+function buildStrand(o: StrandOptions): Strand {
+  const rand = seededRandom(o.seed)
+
+  const anchors = [-8]
+  while (anchors[anchors.length - 1] < o.width + 8) {
+    anchors.push(anchors[anchors.length - 1] + o.span * (0.8 + rand() * 0.45))
+  }
+
+  let wire = ""
+  const clips: number[] = []
+  const bulbs: Bulb[] = []
+  let lastColor = -1
+
+  for (let i = 0; i < anchors.length - 1; i++) {
+    const x0 = anchors[i]
+    const x1 = anchors[i + 1]
+    const sag = o.sagMin + rand() * o.sagRange
+    const cx = (x0 + x1) / 2 + (rand() - 0.5) * 16
+    // Titik kendali kurva kuadrat di 2×lendutan menghasilkan titik terendah
+    // tepat sedalam `sag` di bawah jepit.
+    const cy = 2 + 2 * sag
+
+    wire += `${i === 0 ? `M${r1(x0)} 2` : ""} Q${r1(cx)} ${r1(cy)} ${r1(x1)} 2`
+    if (i > 0) clips.push(r1(x0))
+
+    for (let k = 0; k < o.perSpan; k++) {
+      const t = (k + 0.5) / o.perSpan + (rand() - 0.5) * 0.16
+      const u = 1 - t
+      const x = u * u * x0 + 2 * u * t * cx + t * t * x1
+      const y = u * u * 2 + 2 * u * t * cy + t * t * 2
+      const tangent =
+        (Math.atan2(2 * u * (cy - 2) + 2 * t * (2 - cy), 2 * u * (cx - x0) + 2 * t * (x1 - cx)) * 180) /
+        Math.PI
+
+      let color: number
+      do {
+        color = Math.floor(rand() * PALETTE.length)
+      } while (color === lastColor)
+      lastColor = color
+
+      bulbs.push({
+        x: r1(x),
+        y: r1(y),
+        angle: r1(tangent * 0.55 + (rand() - 0.5) * 24),
+        scale: Math.round(o.scale * (0.86 + rand() * 0.26) * 100) / 100,
+        color,
+        delay: Math.round(rand() * 400) / 100,
+        duration: Math.round((2.8 + rand() * 2.6) * 100) / 100,
+      })
+    }
+  }
+
+  return { width: o.width, height: o.height, wire, clips, bulbs }
+}
+
+/**
+ * Kanvas dihitung SEKALI saat modul dimuat — bukan tiap render.
+ *
+ * Lebar desktop 2200px menutup layar lebar umum; layar yang lebih lebar dari
+ * itu hanya melihat ujung kawat berhenti di tepi, bukan bohlam yang diregangkan.
+ */
+const STRANDS = {
+  header: {
+    wide: buildStrand({ seed: 11, width: 2200, height: 46, span: 120, sagMin: 8, sagRange: 9, perSpan: 3, scale: 1 }),
+    compact: buildStrand({ seed: 5, width: 900, height: 34, span: 160, sagMin: 5, sagRange: 5, perSpan: 2, scale: 0.7 }),
+  },
+  footer: {
+    wide: buildStrand({ seed: 23, width: 2200, height: 46, span: 130, sagMin: 7, sagRange: 8, perSpan: 3, scale: 0.95 }),
+    compact: buildStrand({ seed: 29, width: 900, height: 34, span: 160, sagMin: 5, sagRange: 5, perSpan: 2, scale: 0.7 }),
+  },
+} as const
+
+const TONES = {
+  // Di atas header putih: kawat hijau tua.
+  dark: { wire: "#1b3427", twist: "#5f8c70", clip: "#1b3427" },
+  // Di atas footer navy: kawat hijau tua tidak terlihat, jadi dipakai biru-abu.
+  light: { wire: "#6f83b0", twist: "#c3cfea", clip: "#7d90bb" },
+} as const
+
+function StrandSvg({
+  strand,
+  id,
+  tone,
+  className,
+}: {
+  strand: Strand
+  id: string
+  tone: keyof typeof TONES
+  className?: string
+}) {
+  const colors = TONES[tone]
+
+  return (
+    <svg
+      width={strand.width}
+      height={strand.height}
+      viewBox={`0 0 ${strand.width} ${strand.height}`}
+      className={cn("absolute left-1/2 top-0 max-w-none -translate-x-1/2 overflow-visible", className)}
+      focusable="false"
+    >
+      <defs>
+        <linearGradient id={`${id}-socket`} x1="0" x2="1">
+          <stop offset="0" stopColor="#5a7a66" />
+          <stop offset=".45" stopColor="#2a4636" />
+          <stop offset="1" stopColor="#13251b" />
+        </linearGradient>
+        {PALETTE.map((p, j) => (
+          <linearGradient key={`b${j}`} id={`${id}-b${j}`} x1="0" y1="0" x2="1" y2=".3">
+            <stop offset="0" stopColor={p[0]} />
+            <stop offset=".45" stopColor={p[1]} />
+            <stop offset="1" stopColor={p[2]} />
+          </linearGradient>
+        ))}
+        {PALETTE.map((p, j) => (
+          <radialGradient key={`h${j}`} id={`${id}-h${j}`}>
+            <stop offset="0" stopColor={p[1]} stopOpacity=".5" />
+            <stop offset=".45" stopColor={p[1]} stopOpacity=".14" />
+            <stop offset="1" stopColor={p[1]} stopOpacity="0" />
+          </radialGradient>
+        ))}
+      </defs>
+
+      {/* Pendar di belakang kawat — inilah yang berkedip. */}
+      {strand.bulbs.map((b, i) => (
+        <g key={`g${i}`} transform={`translate(${b.x} ${b.y}) rotate(${b.angle}) scale(${b.scale})`}>
+          <circle
+            className="xmas-glow"
+            cy="15"
+            r="15"
+            fill={`url(#${id}-h${b.color})`}
+            style={{ animationDelay: `-${b.delay}s`, animationDuration: `${b.duration}s` }}
+          />
+        </g>
+      ))}
+
+      {/* Kawat terpilin: garis utama + garis putus-putus tipis di atasnya. */}
+      <path d={strand.wire} fill="none" stroke={colors.wire} strokeWidth="1.9" strokeLinecap="round" />
+      <path d={strand.wire} fill="none" stroke={colors.twist} strokeWidth=".9" strokeDasharray="1.4 2.6" />
+
+      {strand.clips.map((x, i) => (
+        <rect key={`c${i}`} x={r1(x - 1.6)} y="-.5" width="3.2" height="4.5" rx="1.2" fill={colors.clip} />
+      ))}
+
+      {strand.bulbs.map((b, i) => (
+        <g key={`b${i}`} transform={`translate(${b.x} ${b.y}) rotate(${b.angle}) scale(${b.scale})`}>
+          <path d={BULB_PATH} fill={`url(#${id}-b${b.color})`} />
+          <ellipse cx=".5" cy="11.6" rx="2.2" ry="3.8" fill={PALETTE[b.color][0]} opacity=".5" />
+          <path
+            d="M-3.4 9.6C-4.2 12.4-3.6 15.6-1.8 18.2"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="1.1"
+            strokeLinecap="round"
+            opacity=".75"
+          />
+          <rect x="-2.9" y="-.6" width="5.8" height="6.6" rx="1.5" fill={`url(#${id}-socket)`} />
+          <path d="M-2.9 1.9h5.8M-2.9 3.9h5.8" stroke="#0c1a12" strokeWidth=".6" opacity=".55" />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+/**
+ * @param placement `header` menggantung dari garis bawah header putih,
+ *   `footer` dari tepi atas footer navy.
+ * @param idPrefix Awalan id gradien. Harus unik per halaman — header, footer,
+ *   dan pratinjau admin masing-masing memakai awalan sendiri.
+ * @param density `auto` memilih menurut lebar LAYAR (ringkas di ponsel, rapat
+ *   dari `sm`). `compact` memaksa versi ringkas — untuk kotak pratinjau admin
+ *   yang sempit meski layarnya lebar.
+ */
+export function ChristmasLights({
+  placement,
+  idPrefix,
+  density = "auto",
+  className,
+}: {
+  placement: "header" | "footer"
+  idPrefix: string
+  density?: "auto" | "compact"
+  className?: string
+}) {
+  const strands = STRANDS[placement]
+  const tone = placement === "header" ? "dark" : "light"
+
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "xmas-lights pointer-events-none absolute inset-x-0 h-[46px] select-none overflow-x-clip print:hidden",
+        className,
+      )}
+    >
+      {density === "compact" ? (
+        <StrandSvg strand={strands.compact} id={`${idPrefix}-c`} tone={tone} />
+      ) : (
+        <>
+          <StrandSvg strand={strands.compact} id={`${idPrefix}-c`} tone={tone} className="sm:hidden" />
+          <StrandSvg strand={strands.wide} id={`${idPrefix}-w`} tone={tone} className="hidden sm:block" />
+        </>
+      )}
+    </div>
+  )
+}

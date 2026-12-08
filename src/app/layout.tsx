@@ -10,8 +10,6 @@ import { SessionProvider } from "@/components/providers/session-provider";
 import { JsonLd } from "@/components/seo/json-ld";
 import { env } from "@/config/env";
 import { CS_EMAIL } from "@/lib/constants/contact";
-import { getActiveThemeCss, getThemeSettings } from "@/lib/theme/settings";
-import { ChristmasSnow } from "@/components/theme/christmas-snow";
 import NextTopLoader from "nextjs-toploader";
 import { PwaRegister } from "@/features/pwa/components/pwa-register";
 import { InstallChip } from "@/features/pwa/components/install-chip";
@@ -37,9 +35,9 @@ const geistMono = Geist_Mono({
  * membuka Remote MySQL ke `%` — database produksi terbuka ke seluruh internet.
  * Itu harga yang tidak sepadan.
  *
- * Tanpa database, prerender tidak mungkin: layout ini membaca tema
- * (`getThemeSettings`) dan `Header` membaca kategori (`getCategories`), dan
- * keduanya ada di SETIAP halaman. Gejalanya dulu menyesatkan — build mati di
+ * Tanpa database, prerender tidak mungkin: `Header` membaca tema
+ * (`getThemeSettings`) dan kategori (`getCategories`), dan ia ada di SETIAP
+ * halaman. Gejalanya dulu menyesatkan — build mati di
  * `/admin/login` dan `/_not-found`, halaman yang sama sekali tidak terlihat
  * berhubungan dengan tema maupun kategori.
  *
@@ -182,52 +180,21 @@ const websiteJsonLd = {
   },
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  /**
-   * CSS tema aktif, dibaca lewat `unstable_cache` (lihat lib/theme/settings.ts).
-   *
-   * Aman untuk rendering statis: tidak menyentuh `cookies()`/`headers()`, jadi
-   * halaman storefront tetap statis/ISR.
-   *
-   * Disuntik di `<head>` sebagai HTML hasil render server — bukan lewat
-   * `useEffect` atau localStorage — sehingga warnanya sudah benar pada lukisan
-   * pertama dan tidak ada kedipan tema (FOUC).
-   */
-  const [themeCss, theme] = await Promise.all([
-    getActiveThemeCss(),
-    getThemeSettings(),
-  ]);
-  const isChristmas = theme.activeChromeThemeId === "christmas";
-
+  /* CSS tema (`<style id="theme-vars">`) dan hiasan Natal TIDAK dirender di
+     sini, melainkan di `Header`. Root layout tidak dirender ulang saat
+     pengunjung berpindah halaman lewat tautan, jadi apa pun yang bergantung
+     pada tema aktif akan tertinggal di tab yang sudah terbuka — lihat catatan
+     di `components/layout/header.tsx`. */
   return (
     <html
       lang="id"
       className={`${inter.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <head>
-        {/* SELALU dirender, termasuk saat temanya "default".
-
-            Dulu elemen ini hanya muncul kalau ada tema aktif, dan itu membuat
-            "kembali ke default" mustahil menimpa halaman yang sudah tersimpan
-            di cache: keadaan yang benar dinyatakan sebagai KETIADAAN elemen,
-            dan ketiadaan tidak bisa membatalkan elemen yang masih ada di HTML
-            lama. Akibatnya berganti ke tema berwarna terasa langsung sementara
-            kembali ke default seperti tidak berpengaruh sampai cache server
-            dibersihkan manual.
-
-            Sekarang tema default mengirim blok reset (lihat `themeToCss`), jadi
-            yang berubah antar tema hanya ISI elemen ini — dan isi yang berubah
-            selalu menimpa isi sebelumnya. */}
-        <style id="theme-vars" dangerouslySetInnerHTML={{ __html: themeCss }} />
-      </head>
-      {/* `theme-christmas` = penanda yang dipakai `globals.css` untuk membuat
-          pembungkus halaman transparan, supaya pola salju di belakangnya
-          terlihat. Ditaruh di `body` agar berlaku untuk seluruh halaman tanpa
-          satu pun dari mereka perlu disunting. */}
       {/* `suppressHydrationWarning` HANYA untuk atribut `<body>` itu sendiri,
           bukan isinya: ekstensi browser (ColorZilla menulis `cz-shortcut-listen`,
           Grammarly dan LastPass punya penanda serupa) menyuntikkan atribut ke
@@ -244,10 +211,6 @@ export default async function RootLayout({
         <NextTopLoader color="#0000FF" showSpinner={false} />
         <JsonLd data={organizationJsonLd} />
         <JsonLd data={websiteJsonLd} />
-        {/* Salju dipasang di root, bukan di dalam header: header `overflow`-nya
-            terbatas dan tingginya hanya 4rem, sedangkan salju harus jatuh ke
-            area di bawahnya. */}
-        {isChristmas && <ChristmasSnow />}
         {/* `SessionProvider` membungkus SELURUH isi halaman, bukan cuma header.
 
             Yang basi setelah peran diubah bukan hanya nama di pojok kanan atas:
@@ -264,7 +227,7 @@ export default async function RootLayout({
             {/* Keduanya membawa `print:hidden` sendiri supaya tidak ikut masuk
                 ke PDF quotation (/build-pc/print). */}
             <FloatingWhatsAppButton whatsappNumber={env.NEXT_PUBLIC_WHATSAPP_CS_NUMBER} />
-            <MobileDock isChristmas={isChristmas} />
+            <MobileDock />
             <InstallChip />
           </FlyToCartProvider>
         </SessionProvider>

@@ -14,6 +14,11 @@ import type { ReactNode } from "react"
  * karena pemindai Tailwind hanya mengenali kelas yang tertulis lengkap. Nilainya
  * mengalir lewat token `--card-badge-*` supaya Theme Editor bisa menimpanya
  * per-scope (lihat `.theme-card` di globals.css).
+ *
+ * Kelas `xmas-tag*` mengubah badge menjadi label kado saat tema kartu Natal
+ * aktif (ujung runcing berlubang tali, sedikit miring, lipatan hilang). Semua
+ * aturannya dikalikan `--card-decor` di globals.css; tanpa tema Natal nilainya
+ * 0 dan badge tampil persis seperti pita terlipat biasa.
  */
 interface FoldedBadgeProps {
   /** Kelas latar badge, mis. `bg-(--card-badge-hot)`. */
@@ -27,9 +32,9 @@ interface FoldedBadgeProps {
 
 export function FoldedBadge({ colorClass, foldColorClass, icon, children }: FoldedBadgeProps) {
   return (
-    <div className="absolute -left-1.5 top-3 z-[40] drop-shadow-sm pointer-events-none">
+    <div className="xmas-tag absolute -left-1.5 top-3 z-[40] drop-shadow-sm pointer-events-none">
       <div
-        className={`flex items-center gap-0.5 rounded-r-md rounded-tl-md px-1.5 py-0.5 text-xs font-bold text-white tracking-wide ${colorClass}`}
+        className={`xmas-tag-body relative flex items-center gap-0.5 rounded-r-md rounded-tl-md px-1.5 py-0.5 text-xs font-bold text-white tracking-wide ${colorClass}`}
       >
         {icon}
         {children}
@@ -38,7 +43,7 @@ export function FoldedBadge({ colorClass, foldColorClass, icon, children }: Fold
           Ukurannya sengaja sama dengan offset `-left-1.5` di atas, jadi ujung
           lipatannya jatuh tepat di tepi kartu. */}
       <div
-        className={`h-1.5 w-1.5 ${foldColorClass}`}
+        className={`xmas-tag-fold h-1.5 w-1.5 ${foldColorClass}`}
         style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%)" }}
       />
     </div>
