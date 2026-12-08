@@ -1,7 +1,57 @@
 "use client"
 
+import { useEffect, useState } from "react"
+
 import { useTransparentHeader } from "./transparent-header-provider"
 import { cn } from "@/lib/utils"
+
+/**
+ * Ambang gulungan sebelum hiasan yang menggantung di bawah header (lampu
+ * Natal) ditarik naik, dalam piksel.
+ *
+ * Lampu menjuntai ±40px di bawah garis header — tepat di tempat bilah sticky
+ * `top-16` (tab beranda, kategori promo, deck PC Prebuild, tab halaman produk)
+ * menempel. Selama halaman masih di puncak, bilah itu belum menempel dan lampu
+ * aman; begitu digulung, lampu harus menyingkir supaya tidak menimpanya.
+ */
+const DECOR_RETRACT_THRESHOLD = 60
+
+/**
+ * `true` setelah halaman tergulung melewati `DECOR_RETRACT_THRESHOLD`.
+ *
+ * Dibaca lewat rAF (paling banyak sekali per frame) — pola yang sama dengan
+ * `TransparentHeaderProvider`. State hanya berubah saat ambang terlewati,
+ * jadi menggulir di satu sisi ambang tidak memicu render ulang.
+ */
+function useScrolledPast(threshold: number) {
+  const [isScrolled, setIsScrolled] = useState(false)
+
+  useEffect(() => {
+    let frame = 0
+
+    const readScroll = () => {
+      frame = 0
+      setIsScrolled(window.scrollY > threshold)
+    }
+
+    const handleScroll = () => {
+      if (frame) return
+      frame = requestAnimationFrame(readScroll)
+    }
+
+    // Halaman yang dimuat sudah tergulung (tombol Back, tautan ber-anchor)
+    // langsung mendapat keadaan yang benar.
+    readScroll()
+
+    window.addEventListener("scroll", handleScroll, { passive: true })
+    return () => {
+      window.removeEventListener("scroll", handleScroll)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [threshold])
+
+  return isScrolled
+}
 
 /**
  * Membungkus `<header>` supaya latarnya bisa menghilang di atas galeri produk.
@@ -18,12 +68,16 @@ export function HeaderShell({
   children: React.ReactNode
 }) {
   const { isTransparent } = useTransparentHeader()
+  const isScrolled = useScrolledPast(DECOR_RETRACT_THRESHOLD)
 
   return (
     <header
       // Dibaca globals.css untuk menyembunyikan lampu Natal saat header
       // melayang di atas galeri produk.
       data-transparent={isTransparent}
+      // Dibaca globals.css untuk menarik lampu Natal ke balik header begitu
+      // halaman digulung — lihat `DECOR_RETRACT_THRESHOLD`.
+      data-scrolled={isScrolled}
       className={cn(
         "theme-chrome fixed top-0 z-50 w-full transition-colors duration-300 print:hidden",
         // Wujud melayang hanya berlaku di mobile; dari `md` ke atas header

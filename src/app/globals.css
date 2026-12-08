@@ -503,6 +503,20 @@
   to { transform: translate3d(var(--xmas-dx, 0px), 100%, 0); }
 }
 
+/* Lampu header ditarik naik dan memudar begitu halaman digulung
+   (`data-scrolled` di `HeaderShell`). Bilah sticky `top-16` — tab beranda,
+   kategori promo, deck PC Prebuild, tab halaman produk — menempel tepat di
+   tempat lampu menjuntai; tanpa ini lampu menimpa bilah itu. Saat digulung
+   kembali ke puncak, lampunya turun lagi. */
+.xmas-lights {
+  transition: opacity 0.35s ease, translate 0.35s ease;
+}
+
+header[data-scrolled="true"] .xmas-lights {
+  opacity: 0;
+  translate: 0 -16px;
+}
+
 /* Header melayang transparan di atas galeri produk (ponsel): lampu dan pita
    salju disembunyikan supaya tidak menggantung di atas foto produk. */
 @media (width < 48rem) {
@@ -588,6 +602,10 @@
   .xmas-flake,
   .xmas-drop {
     animation: none;
+  }
+
+  .xmas-lights {
+    transition: none;
   }
 
   /* Tanpa gerakan, keping yang diam di posisi awalnya (di atas tepi) tidak
