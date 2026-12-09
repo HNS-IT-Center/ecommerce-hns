@@ -146,13 +146,19 @@ export function HeaderShell({
  * yang tidak diinginkan — galerinya harus naik sampai menyentuh puncak layar —
  * jadi di sana tingginya dinolkan dan headernya melayang di atas foto.
  */
-export function HeaderSpacer({ children }: { children?: React.ReactNode }) {
+export function HeaderSpacer({
+  className,
+  children,
+}: {
+  className?: string
+  children?: React.ReactNode
+}) {
   const { isTransparent } = useTransparentHeader()
 
   return (
     <div
       data-transparent={isTransparent}
-      className={cn("relative w-full", isTransparent ? "h-0 md:h-16" : "h-16")}
+      className={cn("relative w-full", isTransparent ? "h-0 md:h-16" : "h-16", className)}
     >
       {children}
     </div>

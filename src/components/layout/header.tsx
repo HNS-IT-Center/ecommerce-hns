@@ -16,7 +16,18 @@ import { ChristmasLightsCursor } from "@/components/theme/christmas/lights-curso
 import { ChristmasSprites } from "@/components/theme/christmas/sprites";
 import { ChristmasSnowBand, ChristmasSnowfall } from "@/components/theme/christmas/snow";
 
-export async function Header() {
+/**
+ * @param mobileHidden Sembunyikan BILAH header (dan ganjalannya) di bawah `md`.
+ *   Dipakai /build-pc, yang memberi seluruh layar ponsel ke PC Builder.
+ *
+ *   Jangan menggantinya dengan membungkus `<Header />` dalam `hidden md:block`.
+ *   Header juga membawa CSS tema, simbol hiasan, dan salju turun; di dalam
+ *   pembungkus `display: none` simbolnya kehilangan gradasi (holly di dock dan
+ *   kartu tak tergambar) dan saljunya tidak pernah tampil. Itu yang terjadi di
+ *   /build-pc ponsel sampai Desember 2026. Prop ini menyembunyikan bilahnya
+ *   saja, sementara bagian tema tetap dirender.
+ */
+export async function Header({ mobileHidden = false }: { mobileHidden?: boolean } = {}) {
   // Dua pembacaan ini independen, jadi dijalankan berbarengan. Status login
   // SENGAJA TIDAK dibaca di sini — lihat komentar panjang di
   // `hooks/use-customer.ts`: `getCurrentCustomer()` memanggil `cookies()`, dan
@@ -62,6 +73,7 @@ export async function Header() {
   // Bingkai kartu memakai simbol dari `ChristmasSprites`, jadi sprite ikut
   // dirender kalau HANYA tema kartunya yang Natal.
   const needsSprites = isChristmas || theme.activeCardThemeId === "christmas";
+  const barClassName = mobileHidden ? "max-md:hidden print:hidden" : undefined;
 
   return (
     <>
@@ -89,7 +101,7 @@ export async function Header() {
           custom property diwarisi, seluruh `bg-background`/`text-foreground` di
           dalamnya — termasuk MegaMenu, SearchBar, CartBadge, AccountNav — ikut
           berubah tanpa satu pun className disentuh. */}
-      <HeaderShell>
+      <HeaderShell className={barClassName}>
         {/* Untaian lampu menggantung dari garis bawah header, tersibak kursor
             di desktop. */}
         {isChristmas && (
@@ -141,7 +153,7 @@ export async function Header() {
         pun yang dipasang di dalamnya ikut menempel di layar dan tidak pernah
         tergulung. Spacer ini bagian normal dari aliran halaman, jadi pita
         saljunya ikut naik saat halaman digulung — persis yang diinginkan. */}
-      <HeaderSpacer>
+      <HeaderSpacer className={barClassName}>
         {isChristmas && (
           <div className="absolute inset-x-0 top-full">
             <ChristmasSnowBand />

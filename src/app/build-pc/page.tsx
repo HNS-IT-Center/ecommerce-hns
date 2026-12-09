@@ -308,9 +308,10 @@ export default async function BuildPcPage({
 
   return (
     <div className="flex min-h-dvh flex-col bg-page">
-      <div className="hidden md:block print:hidden">
-        <Header />
-      </div>
+      {/* Di ponsel bilah header disembunyikan supaya PC Builder mendapat layar
+          penuh. Lewat prop, BUKAN pembungkus `hidden md:block` — lihat
+          `mobileHidden` di header.tsx. */}
+      <Header mobileHidden />
       <main className="min-h-content flex-1 bg-muted/20 print:bg-white print:m-0 print:p-0">
         <div className="mx-auto px-4 py-8 md:px-6 md:py-12 print:max-w-none print:p-8">
           <DynamicBuilderView
