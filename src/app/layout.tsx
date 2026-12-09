@@ -9,7 +9,7 @@ import { FlyToCartProvider } from "@/components/providers/fly-to-cart-provider";
 import { SessionProvider } from "@/components/providers/session-provider";
 import { JsonLd } from "@/components/seo/json-ld";
 import { env } from "@/config/env";
-import { CS_EMAIL } from "@/lib/constants/contact";
+import { buildOrganizationJsonLd } from "@/lib/seo/structured-data";
 import NextTopLoader from "nextjs-toploader";
 import { PwaRegister } from "@/features/pwa/components/pwa-register";
 import { InstallChip } from "@/features/pwa/components/install-chip";
@@ -147,26 +147,12 @@ export const viewport: Viewport = {
   themeColor: "#ffffff",
 };
 
-const organizationJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  // Jangkar bagi tiap cabang untuk menunjuk induknya lewat `parentOrganization`.
-  // Tanpa `@id`, kedua toko terbaca sebagai dua badan usaha yang tidak
-  // berhubungan — lihat `features/stores/lib/structured-data.ts`.
-  "@id": `${env.NEXT_PUBLIC_SITE_URL}/#organization`,
+/** Identitas badan usaha; isinya dirakit di `lib/seo/structured-data.ts`. */
+const organizationJsonLd = buildOrganizationJsonLd({
+  siteUrl: env.NEXT_PUBLIC_SITE_URL,
   name: env.NEXT_PUBLIC_SITE_NAME,
-  url: env.NEXT_PUBLIC_SITE_URL,
-  description:
-    "Pusat IT & Gaming terpercaya di Batam. Harga terbaik, garansi resmi, teknisi berpengalaman.",
-  email: CS_EMAIL,
   telephone: env.NEXT_PUBLIC_WHATSAPP_CS_NUMBER,
-  address: {
-    "@type": "PostalAddress",
-    addressLocality: "Batam",
-    addressRegion: "Kepulauan Riau",
-    addressCountry: "ID",
-  },
-};
+});
 
 const websiteJsonLd = {
   "@context": "https://schema.org",

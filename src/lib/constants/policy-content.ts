@@ -175,7 +175,7 @@ export const FAQ_ITEMS: FaqItemContent[] = [
   {
     question: "Metode pembayaran apa saja yang diterima?",
     answer:
-      "Transfer bank (BCA, Mandiri, BRI, BNI) dan QRIS. Detail rekening akan diinformasikan oleh CS saat konfirmasi pesanan.",
+      "Transfer bank (BCA, Mandiri, BRI). Detail rekening akan diinformasikan oleh CS saat konfirmasi pesanan.",
     sortOrder: 2,
   },
   {

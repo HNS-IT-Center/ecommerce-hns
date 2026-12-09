@@ -92,8 +92,8 @@ Setelah perubahan SEO ter-deploy:
 
 ## 8. GEO — Supaya HNS Dikutip Jawaban AI
 
-> Ditambahkan 8 November 2026. Belum ada satu pun yang dikerjakan; bagian ini
-> adalah daftar kerja, bukan catatan hasil.
+> Ditambahkan 8 November 2026 sebagai daftar kerja. **Status 8 Desember 2026:**
+> K4 dan K5 sudah dikerjakan (lihat §8.8), sisanya belum.
 
 **GEO** (*Generative Engine Optimization*) = membuat HNS **disebut dan dikutip**
 di jawaban ChatGPT Search, Perplexity, Gemini, dan Google AI Overviews — misalnya
@@ -130,8 +130,8 @@ Semua lewat komponen `components/seo/json-ld.tsx` yang sudah ada.
 | K1 | `BreadcrumbList` (Beranda › Kategori › Produk) | halaman produk & `category/[slug]` | — |
 | K2 | `seller` → `{"@id": ".../#organization"}`, `itemCondition: NewCondition` | JSON-LD produk | — |
 | K3 | Spesifikasi sebagai `additionalProperty` (`PropertyValue`) dari atribut katalog | JSON-LD produk | — |
-| K4 | `sameAs` (Instagram, TikTok sudah ada di `SOCIAL_LINKS`) + `logo` | `organizationJsonLd` di `app/layout.tsx` | Tautan Google Maps & marketplace dari user |
-| K5 | `FAQPage` | `app/faq/page.tsx` | **Isi FAQ dibetulkan dulu** — lihat 8.5 |
+| K4 | ✅ `sameAs` + `logo` + `legalName` + `contactPoint` | `lib/seo/structured-data.ts` | Marketplace (kalau ada) belum masuk `sameAs` |
+| K5 | ✅ `FAQPage` | `app/faq/page.tsx` | — |
 | K6 | `CollectionPage` + `ItemList` produk | `category/[slug]` | — |
 | K7 | `shippingDetails` + `hasMerchantReturnPolicy` | JSON-LD produk | **Kebijakan sungguhan dari user** — lihat aturan di bawah |
 | K8 | `llms.txt` di `public/` (ringkasan HNS + tautan halaman penting) | `public/llms.txt` | Opsional; belum ada mesin AI besar yang resmi memakainya |
@@ -167,11 +167,13 @@ tampil di halaman. Jangan menambah harga turunan apa pun di sini.
 
 ### 8.5 Penghalang yang Harus Dibereskan Dulu
 
-- **FAQ masih memuat BNI dan QRIS** di fallback
+- ✅ **Beres 8 Desember 2026.** FAQ produksi (`faq_items`) sudah benar
+  (BCA, Mandiri, BRI); fallback di bawah ini juga sudah dibetulkan.
+- ~~**FAQ masih memuat BNI dan QRIS** di fallback
   `lib/constants/policy-content.ts` (baris ±178), padahal HNS tidak menerima
   keduanya (lihat `BANK_ACCOUNTS` di `lib/constants/contact.ts`). FAQ yang
   tayang dibaca dari tabel `faq_items` — isinya di produksi belum dicek. Kalau
-  info keliru ini dijadikan `FAQPage` (K5), AI justru makin mudah mengutipnya.
+  info keliru ini dijadikan `FAQPage` (K5), AI justru makin mudah mengutipnya.~~
 
 ### 8.6 Cara Mengukur
 
@@ -195,3 +197,33 @@ kompetitor yang disebut.
 4. K5 setelah FAQ benar; K7 setelah kebijakan ada.
 5. Konten (8.3) dan sinyal luar (8.4) berjalan paralel, dikerjakan staff.
 6. K8 kalau sempat.
+
+### 8.8 Fondasi Entitas (dikerjakan 8 Desember 2026)
+
+Structured data tingkat situs pindah ke `src/lib/seo/structured-data.ts`, yang
+juga memegang `organizationId()`: satu sumber `@id` untuk root layout dan
+tiap cabang.
+
+| Markup | Tempat | Isi |
+|---|---|---|
+| `Organization` | root layout | + `legalName`, `logo` (ikon PWA 512), `image`, `areaServed` Batam, `knowsAbout`, `contactPoint`, `sameAs` (Instagram, TikTok) |
+| `ComputerStore` | `/stores` | telepon kini `+62…`; + `hasMap` (dari `mapsUrl`, cadangan Place ID) |
+| `FAQPage` | `/faq` | dari daftar yang sama dengan akordeon; tidak dipasang kalau kosong |
+
+Yang **sengaja belum** dimasukkan, menunggu keputusan pemilik:
+
+- **Alamat jalan di `Organization`.** Kode pos Gateway berselisih: tabel
+  `stores` 29444, `COMPANY_ADDRESS_LINES` di footer 29443. Alamat Nagoya Hill
+  juga menyebut "Kec. Batam Kota". Betulkan di `/admin/toko` dan footer dulu.
+- **Deskripsi `Organization`** masih kalimat lama ("Harga terbaik, garansi
+  resmi, teknisi berpengalaman"). Klaim tanpa bukti sebaiknya diganti kalimat
+  faktual setelah jenis garansi dipastikan.
+- FAQPage tidak menghasilkan rich result di Google untuk toko (dibatasi Google
+  sejak Agustus 2023 untuk situs pemerintah/kesehatan). Gunanya untuk mesin AI.
+
+**`/about` (9 Desember 2026):** halaman ditulis ulang sebagai profil perusahaan
+yang isinya disunting staff (`docs/05-data-fetching.md` §46). Metadata-nya
+kini memasang `alternates.canonical: "/about"` di halaman itu sendiri (bukan di
+layout), dan deskripsi "pusat IT terbesar dan terpercaya di Batam" diganti
+kalimat faktual. Ulasan Google yang tampil di sana disalin manual dan **tidak**
+dipakai untuk `aggregateRating`.

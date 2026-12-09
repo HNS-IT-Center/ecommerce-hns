@@ -2,6 +2,7 @@ import {
   toOpeningHoursSpecification,
   type StoreHours,
 } from "@/lib/utils/opening-hours";
+import { organizationId } from "@/lib/seo/structured-data";
 import { normalizePhone } from "./maps";
 
 /**
@@ -17,6 +18,9 @@ type StoreForSeo = {
   name: string;
   address: string;
   phone: string;
+  /** Tautan Google Maps cabang seperti diisi staff (biasanya maps.app.goo.gl). */
+  mapsUrl: string;
+  googlePlaceId: string | null;
   latitude: number | null;
   longitude: number | null;
   hours: StoreHours[];
@@ -24,12 +28,31 @@ type StoreForSeo = {
 };
 
 /**
- * `@id` organisasi induk. Harus sama persis dengan yang dipasang di root layout,
- * karena inilah yang menyambungkan tiap cabang ke satu badan usaha di mata
- * Google — tanpa itu, dua toko terbaca sebagai dua bisnis yang tidak berhubungan.
+ * Halaman cabang di Google Maps, untuk `hasMap`.
+ *
+ * `mapsUrl` yang diisi staff didahulukan: itu tautan yang sama dengan tombol
+ * "Petunjuk arah" dan menunjuk profil bisnis cabangnya. Kalau kosong, Place ID
+ * dirakit jadi URL Maps resmi. Tanpa keduanya `hasMap` dilewati, bukan diisi
+ * pencarian teks yang bisa mendarat di tempat lain.
  */
-export function organizationId(siteUrl: string): string {
-  return `${siteUrl}/#organization`;
+function toMapUrl(store: StoreForSeo): string | null {
+  const mapsUrl = store.mapsUrl.trim();
+  if (mapsUrl) return mapsUrl;
+  const placeId = store.googlePlaceId?.trim();
+  if (placeId) {
+    return `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}`;
+  }
+  return null;
+}
+
+/**
+ * Telepon dalam bentuk internasional dengan `+`, seperti yang diminta
+ * schema.org. `normalizePhone` sengaja membuang tanda plus karena dibuat untuk
+ * wa.me, jadi tanda itu dikembalikan di sini, bukan di sana.
+ */
+function toE164(phone: string): string {
+  const digits = normalizePhone(phone);
+  return digits ? `+${digits}` : "";
 }
 
 /**
@@ -56,6 +79,8 @@ export function buildStoreJsonLd(
   siteUrl: string,
 ): Record<string, unknown> {
   const punyaKoordinat = store.latitude !== null && store.longitude !== null;
+  const mapUrl = toMapUrl(store);
+  const telephone = toE164(store.phone);
 
   return {
     "@context": "https://schema.org",
@@ -72,7 +97,8 @@ export function buildStoreJsonLd(
     name: store.name,
     url: `${siteUrl}/stores`,
     address: toPostalAddress(store.address),
-    telephone: normalizePhone(store.phone),
+    ...(telephone && { telephone }),
+    ...(mapUrl && { hasMap: mapUrl }),
     // Foto depan toko — properti yang direkomendasikan Google untuk LocalBusiness.
     // Dilewati kalau belum ada, bukan diisi logo: `image` menyatakan tempatnya.
     ...(store.imageUrl && { image: store.imageUrl }),
