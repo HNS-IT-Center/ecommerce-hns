@@ -88,6 +88,7 @@ export const ADMIN_PAGES = {
   "pc-prebuild": "PC Prebuild",
   banner: "Banner Promo",
   toko: "Toko & Lokasi",
+  "tentang-kami": "Tentang Kami",
   pelanggan: "Pelanggan",
   "manajemen-user": "Manajemen User",
   theme: "Tema",
@@ -202,6 +203,8 @@ export const ADMIN_PAGE_DESCRIPTIONS: Record<AdminPage, string> = {
     "Paket rakitan siap pakai beserta potongan harganya. Edit = membuat paket, menukar komponennya, dan mengatur potongan nominalnya.",
   banner: "Slide promo di paling atas beranda. Edit = menambah, mengganti, dan menjadwalkannya.",
   toko: "Data cabang: alamat, peta, jam buka, dan nomor WhatsApp. Edit = mengubahnya.",
+  "tentang-kami":
+    "Isi halaman Tentang Kami: teks, foto, visi misi, slide momen, dan ulasan Google per cabang yang disalin manual. Edit = mengubah isi yang dibaca pelanggan. Data perusahaan dan alamat cabang tidak diatur di sini.",
   pelanggan:
     "Akun pelanggan yang mendaftar di toko. Lihat = mencocokkan permintaan yang masuk lewat CS. Edit = menyunting datanya.",
   "manajemen-user":
@@ -259,6 +262,7 @@ export const ADMIN_PAGE_AUDIENCE: Record<AdminPage, string> = {
   "pc-prebuild": "Owner & Admin Katalog",
   banner: "Marketing",
   toko: "Owner",
+  "tentang-kami": "Owner & Marketing",
   pelanggan: "Customer Service",
   "manajemen-user": "Owner",
   theme: "Marketing",
@@ -655,6 +659,7 @@ export const ADMIN_PAGE_LEVEL_MODE: Record<AdminPage, LevelMode> = {
   "pc-prebuild": "view-edit",
   banner: "view-edit",
   toko: "view-edit",
+  "tentang-kami": "view-edit",
   pelanggan: "view-edit",
   "manajemen-user": "view-edit",
   theme: "view-edit",
@@ -740,6 +745,7 @@ export const ADMIN_PERMISSION_TREE: readonly PermissionNode[] = [
   { key: "pc-prebuild", label: "PC Prebuild" },
   { key: "banner", label: "Banner Promo" },
   { key: "toko", label: "Toko & Lokasi" },
+  { key: "tentang-kami", label: "Tentang Kami" },
   {
     label: "Quotation & Penjualan",
     children: [

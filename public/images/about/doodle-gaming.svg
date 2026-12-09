@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 420 420" fill="none" stroke="#1b2128" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+  <!-- gamepad -->
+  <g transform="translate(22 28) rotate(-12 40 25)">
+    <path d="M14 8h52c9 0 14 7 15 16l3 20c1 8-8 12-14 6l-9-9H19l-9 9c-6 6-15 2-14-6l3-20C0 15 5 8 14 8Z"/>
+    <path d="M18 20v12M12 26h12"/>
+    <circle cx="58" cy="21" r="2.6"/><circle cx="66" cy="29" r="2.6"/>
+  </g>
+  <!-- headset -->
+  <g transform="translate(170 18) rotate(8 30 30)">
+    <path d="M6 38V30a24 24 0 0 1 48 0v8"/>
+    <rect x="0" y="34" width="12" height="20" rx="5"/><rect x="48" y="34" width="12" height="20" rx="5"/>
+    <path d="M54 54c0 8-6 12-16 12h-6"/>
+  </g>
+  <!-- pixel heart -->
+  <g transform="translate(318 30)" stroke-width="2">
+    <path d="M6 0h12v6h6V0h12v6h6v18h-6v6h-6v6h-6v6h-6v-6h-6v-6H6v-6H0V6h6Z"/>
+  </g>
+  <!-- WASD -->
+  <g transform="translate(40 140)" stroke-width="2.2">
+    <rect x="30" y="0" width="26" height="26" rx="5"/>
+    <rect x="0" y="32" width="26" height="26" rx="5"/><rect x="30" y="32" width="26" height="26" rx="5"/><rect x="60" y="32" width="26" height="26" rx="5"/>
+    <g fill="#1b2128" stroke="none" font-family="Arial, sans-serif" font-weight="700" font-size="12" text-anchor="middle">
+      <text x="43" y="17">W</text><text x="13" y="49">A</text><text x="43" y="49">S</text><text x="73" y="49">D</text>
+    </g>
+  </g>
+  <!-- crosshair -->
+  <g transform="translate(205 150)">
+    <circle cx="22" cy="22" r="15"/><path d="M22 0v12M22 32v12M0 22h12M32 22h12"/><circle cx="22" cy="22" r="1.5"/>
+  </g>
+  <!-- mouse -->
+  <g transform="translate(330 128) rotate(14 18 28)">
+    <rect x="0" y="0" width="36" height="56" rx="18"/><path d="M18 0v20M0 20h36"/><path d="M18 8v6"/>
+  </g>
+  <!-- arcade joystick -->
+  <g transform="translate(120 250)">
+    <circle cx="26" cy="8" r="8"/><path d="M26 16v22"/>
+    <path d="M4 38h44l4 14H0Z"/><circle cx="40" cy="45" r="2"/>
+  </g>
+  <!-- trophy -->
+  <g transform="translate(18 262) rotate(-8 22 26)">
+    <path d="M10 0h24v14a12 12 0 0 1-24 0Z"/><path d="M10 6H2c0 9 4 13 9 13M34 6h8c0 9-4 13-9 13"/>
+    <path d="M22 26v10M12 44h20M15 36h14v8H15Z"/>
+  </g>
+  <!-- GG -->
+  <g transform="translate(256 262) rotate(-10 30 18)" fill="#1b2128" stroke="none">
+    <text x="0" y="30" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="30" letter-spacing="2">GG</text>
+  </g>
+  <!-- ABXY -->
+  <g transform="translate(350 250)">
+    <circle cx="18" cy="4" r="6"/><circle cx="32" cy="18" r="6"/><circle cx="18" cy="32" r="6"/><circle cx="4" cy="18" r="6"/>
+  </g>
+  <!-- lightning -->
+  <g transform="translate(222 360) rotate(6 12 20)"><path d="M16 0 2 22h10L8 40l16-24H14Z"/></g>
+  <!-- pixel sword -->
+  <g transform="translate(70 352) rotate(45 20 20)" stroke-width="2">
+    <path d="M18 0h6v28h-6Z"/><path d="M10 28h22v5H10Z"/><path d="M19 33h4v9h-4Z"/>
+  </g>
+  <!-- sparkles -->
+  <g stroke-width="2">
+    <path d="M140 110v12M134 116h12"/><path d="M300 110v10M295 115h10"/><path d="M370 360v12M364 366h12"/><path d="M20 210v10M15 215h10"/><path d="M170 380v8M166 384h8"/>
+  </g>
+  <!-- game controller small -->
+  <g transform="translate(300 345) rotate(-16 22 14)">
+    <path d="M8 4h28c5 0 8 4 8 9l1 10c0 5-5 7-8 3l-5-5H12l-5 5c-3 4-8 2-8-3l1-10c0-5 3-9 8-9Z"/>
+    <path d="M10 12v6M7 15h6"/>
+  </g>
+</svg>

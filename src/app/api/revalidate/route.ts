@@ -45,6 +45,7 @@ const KNOWN_TAGS = [
   "blog",
   "site-theme",
   "pc-builder-config",
+  "about-page",
 ] as const
 
 /**

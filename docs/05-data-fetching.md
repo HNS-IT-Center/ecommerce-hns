@@ -163,6 +163,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
 | `/products/brands` (custom) | 3600s | `brands` | Manual |
 | Daftar merek sidebar (`getAvailableBrands`) | 300s | `products`, `shop-brands` | Ikut webhook produk + aksi brand di admin |
 | Blog post | 3600s | `blog`, `post-<slug>` | Webhook post update |
+| Isi halaman Tentang Kami (`getAboutContent`) | 3600s | `about-page` | `updateTag` saat staff menyimpan di `/admin/tentang-kami` — lihat §46 |
 | Order (create/read) | No cache | — | — |
 | Customer data | No cache | — | — |
 | Cart (client-side) | No cache | — | — |
@@ -2585,3 +2586,45 @@ Mengubah kuantitas atau mengganti komponen TIDAK memicu kueri. "Kembali ke tab"
 memakai `hooks/use-on-tab-return.ts` (`visibilitychange`), sengaja bukan
 polling: kuota koneksi Hostinger (500/jam) dipakai juga oleh setiap halaman
 toko, dan tab yang tidak dilihat siapa pun tidak perlu harga terbaru.
+
+## 46. Isi halaman Tentang Kami: `lib/api/about-page.ts` (9 Desember 2026)
+
+Halaman `/about` sekarang dibaca dari satu baris di tabel `settings`
+(kunci `ABOUT_PAGE_CONTENT`), disunting staff di `/admin/tentang-kami`
+(izin baru `tentang-kami`). Tanpa migrasi, dengan pola yang sama seperti
+`lib/api/footer-mode.ts`.
+
+- **Tata letak tetap, isi bisa diganti.** Kode menentukan urutan dan gaya
+  section. Yang disimpan hanya teks, foto, dan daftar di dalamnya, plus sakelar
+  "Tampilkan" per section. Section tanpa isi tidak dirender.
+- **Skema satu tempat:** `lib/about/content.ts` (Zod). Dipakai editor di browser
+  untuk pesan cepat dan diulang di server action `saveAboutContentAction`;
+  yang tersimpan hanya yang lolos.
+- **Dibaca per section.** `parseAboutContent` memeriksa tiap section sendiri.
+  Section yang rusak jatuh ke `DEFAULT_ABOUT_CONTENT`; section lain tetap memakai
+  isi simpanan staff.
+- **Isi bawaan hanya fakta.** Cerita, visi misi, dan momen tidak punya isi
+  bawaan (tersembunyi) karena satu-satunya cara mengisinya tanpa staff adalah
+  mengarang.
+- **Tidak diatur dari sini:** nama PT, alamat resmi, rekening, kontak, dan media
+  sosial (`lib/constants/contact.ts`), serta alamat, jam, koordinat, dan foto
+  cabang (`stores`, `/admin/toko`). Satu sumber, supaya tidak ada dua versi yang
+  berselisih.
+- **Cache:** `unstable_cache` bertag `about-page`, dibuang dengan `updateTag` di
+  action. Tag ini juga terdaftar di `POST /api/revalidate` untuk menyegarkan
+  setelah database diubah di luar panel.
+
+### Ulasan Google disalin manual
+
+Rating, jumlah ulasan, tanggal pengecekan, dan maksimal 6 ulasan pilihan per
+cabang diisi staff dari Google Maps. Tidak ada API Google atau scraper:
+
+- Halaman menulis "Angka per <tanggal>" di bawah rating, karena angka salinan
+  menua diam-diam. Skema menolak rating/jumlah tanpa tanggal.
+- Waktu ulasan disimpan sebagai bulan + tahun, bukan teks relatif seperti
+  "2 bulan lalu" yang sudah salah sebulan kemudian.
+- Tombol "Lihat semua" dan "Tulis ulasan" dibangun dari `stores.googlePlaceId`
+  (`search.google.com/local/reviews|writereview?placeid=`).
+- **Tidak pernah masuk `aggregateRating`** di structured data. Pedoman Google
+  menolak ulasan dari platform lain dipakai sebagai rating milik situs sendiri.
+
