@@ -4,13 +4,16 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Home, Monitor, PcCase, ShoppingBag, User } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { ChristmasDockFrame } from "@/components/theme/christmas/dock-frame"
 
 /**
- * Dock TIDAK membawa hiasan tema sendiri. Ia dirender root layout, dan root
- * layout tidak dirender ulang saat pengunjung berpindah halaman — hiasan yang
- * dipasang di sini akan tertinggal setelah tema dimatikan. Warnanya tetap ikut
- * tema lewat scope `theme-chrome`, karena token-nya disuntik `Header` di tiap
- * halaman.
+ * Dock dirender root layout, dan root layout tidak dirender ulang saat
+ * pengunjung berpindah halaman. Karena itu dock TIDAK BOLEH memutuskan sendiri
+ * tema mana yang aktif — keputusan itu akan tertinggal setelah tema diganti.
+ * Warna dan hiasannya ikut tema lewat scope `theme-chrome`: token CSS dan
+ * simbol hiasannya disuntik `Header` di tiap halaman, sedangkan dock hanya
+ * memasang `ChristmasDockFrame` yang tak terlihat selama `--chrome-decor`
+ * bernilai 0.
  *
  * Komponen ini sengaja TIDAK lagi membaca status login sama sekali. Dulu ia
  * memanggil `useCustomer()` hanya untuk memilih tujuan tombol "Akun", padahal
@@ -98,6 +101,7 @@ export function MobileDock() {
 
   return (
     <div className="theme-chrome no-print print:hidden md:hidden fixed bottom-0 left-0 right-0 z-50 bg-background border-t border-border shadow-[0_-4px_10px_rgba(0,0,0,0.05)] pb-safe">
+      <ChristmasDockFrame />
       <div className="flex h-[60px] w-full items-center justify-around px-2">
         {items.map((item, i) => (
           <Link 

@@ -618,6 +618,12 @@ header[data-decor="intro"] .xmas-wire {
   }
 }
 
+/* --- Dock bawah (ponsel) -------------------------------------------------- */
+
+.xmas-dock-frame {
+  opacity: var(--chrome-decor, 0);
+}
+
 /* --- Kartu produk -------------------------------------------------------- */
 
 .xmas-card-frame {
