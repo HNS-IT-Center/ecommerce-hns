@@ -181,7 +181,7 @@ export const FAQ_ITEMS: FaqItemContent[] = [
   {
     question: "Apakah produk yang dijual bergaransi?",
     answer:
-      "Ya, produk laptop dan komponen bergaransi resmi hingga 2 tahun (mengikuti ketentuan distributor masing-masing merek). Detail masa garansi per produk dapat ditanyakan ke CS kami sebelum membeli.",
+      "Ya. Produk yang memiliki garansi resmi bergaransi sesuai ketentuan merek masing-masing. Selain itu ada garansi toko 7 hari sejak transaksi: jika ada cacat pabrik, barang ditukar baru. Detail masa garansi per produk dapat ditanyakan ke CS kami sebelum membeli.",
     sortOrder: 3,
   },
   {
