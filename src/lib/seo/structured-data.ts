@@ -49,6 +49,19 @@ const KNOWS_ABOUT = [
   "Upgrade hardware",
 ] as const;
 
+/**
+ * Keterangan badan usaha untuk mesin pencari dan jawaban AI.
+ *
+ * Menggantikan slogan "Pusat IT & Gaming terpercaya di Batam. Harga terbaik,
+ * garansi resmi, ..." (9 Desember 2026). Slogan itu boleh hidup di materi
+ * promosi, tapi di sini ia dibaca sebagai fakta dan dikutip ulang ke pelanggan:
+ * "terpercaya" dan "harga terbaik" tidak bisa dibuktikan, dan "garansi resmi"
+ * tidak berlaku sama untuk semua produk. Isinya hanya apa yang dijual dan
+ * dikerjakan HNS.
+ */
+const ORGANIZATION_DESCRIPTION =
+  "Toko komputer di Batam yang dikelola PT. Sentral Berkat Teknologi. Menjual PC gaming, komponen PC, laptop, dan gaming gear, serta melayani rakit PC dan servis laptop/PC.";
+
 export function buildOrganizationJsonLd({
   siteUrl,
   name,
@@ -68,8 +81,7 @@ export function buildOrganizationJsonLd({
      */
     logo: `${siteUrl}/icons/icon-512.png`,
     image: `${siteUrl}/og-image.png`,
-    description:
-      "Pusat IT & Gaming terpercaya di Batam. Harga terbaik, garansi resmi, teknisi berpengalaman.",
+    description: ORGANIZATION_DESCRIPTION,
     email: CS_EMAIL,
     telephone,
     /**
@@ -99,6 +111,40 @@ export function buildOrganizationJsonLd({
      * di `hasMap` milik cabangnya: ia milik tempat, bukan badan usaha.
      */
     sameAs: Object.values(SOCIAL_LINKS),
+  };
+}
+
+type AboutPageInput = {
+  siteUrl: string;
+  /** Path halaman, mis. "/about". Harus sama dengan canonical halamannya. */
+  path: string;
+  name: string;
+  description: string;
+};
+
+/**
+ * `AboutPage` untuk /about: menandai halaman ini sebagai profil resmi badan
+ * usaha. `about` dan `mainEntity` menunjuk `@id` organisasi di root layout,
+ * bukan menyalin isinya, supaya data perusahaan tetap punya satu sumber dan
+ * mesin pencari menggabungkan keduanya sebagai satu entitas.
+ */
+export function buildAboutPageJsonLd({
+  siteUrl,
+  path,
+  name,
+  description,
+}: AboutPageInput): Record<string, unknown> {
+  const url = `${siteUrl}${path}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "AboutPage",
+    "@id": `${url}#webpage`,
+    url,
+    name,
+    description,
+    inLanguage: "id-ID",
+    about: { "@id": organizationId(siteUrl) },
+    mainEntity: { "@id": organizationId(siteUrl) },
   };
 }
 

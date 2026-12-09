@@ -5,6 +5,7 @@ import { ShieldCheck, Landmark, FileText, Tag } from "lucide-react"
 
 import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
+import { JsonLd } from "@/components/seo/json-ld"
 import { env } from "@/config/env"
 import { AboutReviews, type AboutReviewStore } from "@/features/about/components/about-reviews"
 import { AboutStores, type AboutStoreCard } from "@/features/about/components/about-stores"
@@ -23,18 +24,28 @@ import {
   CS_EMAIL,
   SOCIAL_LINKS,
 } from "@/lib/constants/contact"
+import { buildAboutPageJsonLd } from "@/lib/seo/structured-data"
 import { cn } from "@/lib/utils"
 
 /**
  * Deskripsi lama ("pusat IT terbesar dan terpercaya di Batam") adalah klaim
  * yang tidak bisa dibuktikan siapa pun — diganti keterangan faktual.
  */
+const PAGE_DESCRIPTION =
+  "Profil HNS IT Center, toko komputer di Batam yang dikelola PT. Sentral Berkat Teknologi dan berfokus pada PC gaming."
+
 export const metadata: Metadata = {
   title: "Tentang Kami",
-  description:
-    "Profil HNS IT Center, toko komputer di Batam yang dikelola PT. Sentral Berkat Teknologi dan berfokus pada PC gaming.",
+  description: PAGE_DESCRIPTION,
   alternates: { canonical: "/about" },
 }
+
+const aboutPageJsonLd = buildAboutPageJsonLd({
+  siteUrl: env.NEXT_PUBLIC_SITE_URL,
+  path: "/about",
+  name: "Tentang HNS IT Center",
+  description: PAGE_DESCRIPTION,
+})
 
 /**
  * Isi halaman dibaca dari `settings` (cache bertag, dibuang saat staff
@@ -125,6 +136,7 @@ export default async function AboutPage() {
   return (
     <div className="flex min-h-dvh flex-col bg-page">
       <Header />
+      <JsonLd data={aboutPageJsonLd} />
       <main className="min-h-content flex-1 bg-background">
         {/* ------------------------------------------------ Pembuka */}
         <section className="relative isolate overflow-hidden">
@@ -358,7 +370,12 @@ export default async function AboutPage() {
                 {[
                   ["Nama usaha", "HNS IT Center"],
                   ["Badan hukum", COMPANY_LEGAL_NAME],
-                  ["Alamat resmi", COMPANY_ADDRESS_LINES.join(", ")],
+                  /*
+                    Koma ganda "Kota Batam,," sengaja dibiarkan di konstantanya
+                    (format verifikasi footer, lihat contact.ts). Di sini alamat
+                    digabung jadi satu kalimat, jadi dirapikan saat tampil saja.
+                  */
+                  ["Alamat resmi", COMPANY_ADDRESS_LINES.join(", ").replace(/,{2,}/g, ",")],
                   ["Rekening resmi", `${BANK_ACCOUNTS.map((b) => b.bank).join(", ")} atas nama ${BANK_ACCOUNT_HOLDER}`],
                 ].map(([label, value]) => (
                   <div key={label} className="grid gap-0.5 border-b border-white/15 py-3 sm:grid-cols-[140px_1fr] sm:gap-3">
