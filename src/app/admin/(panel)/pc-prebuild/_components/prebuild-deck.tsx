@@ -3,7 +3,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useOptimistic, useState, useTransition } from "react"
 import {
   Briefcase,
   Eye,
@@ -11,6 +11,7 @@ import {
   Gamepad2,
   ImageOff,
   Layers,
+  Loader2,
   Pencil,
   Plus,
   Sparkles,
@@ -71,9 +72,6 @@ export function PrebuildDeck({ presets, enabled, gameCount, stepCount }: Props) 
   const [pending, startTransition] = useTransition()
   const [hapusId, setHapusId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // Per paket, bukan satu `pending` bersama: menekan sakelar satu kartu tidak
-  // boleh mengunci sakelar kartu lain maupun sakelar fitur di kepala halaman.
-  const [mengubahId, setMengubahId] = useState<string | null>(null)
 
   const akanDihapus = presets.find((p) => p.id === hapusId) ?? null
 
@@ -86,17 +84,18 @@ export function PrebuildDeck({ presets, enabled, gameCount, stepCount }: Props) 
     })
   }
 
+  /**
+   * Hanya menyimpan. Sakelar optimistis, status "Menyimpan…", dan
+   * `router.refresh()` dipegang `PresetCard`, karena ketiganya harus berada di
+   * transisi yang sama per kartu (lihat di sana).
+   */
   async function ubahTayang(id: string, published: boolean) {
     setError(null)
-    setMengubahId(id)
     try {
       const hasil = await setPcPrebuildPresetPublished(id, published)
       if (!hasil.success) setError(hasil.error ?? "Status paket gagal diubah.")
-      router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : "Status paket gagal diubah.")
-    } finally {
-      setMengubahId(null)
     }
   }
 
@@ -197,7 +196,6 @@ export function PrebuildDeck({ presets, enabled, gameCount, stepCount }: Props) 
             <PresetCard
               key={preset.id}
               preset={preset}
-              busy={mengubahId === preset.id}
               onTogglePublished={(published) => ubahTayang(preset.id, published)}
               onDelete={() => setHapusId(preset.id)}
             />
@@ -243,16 +241,37 @@ export function PrebuildDeck({ presets, enabled, gameCount, stepCount }: Props) 
 /** Satu kartu paket. Dipisah supaya `PrebuildDeck` tetap terbaca sebagai tata letak. */
 function PresetCard({
   preset,
-  busy,
   onTogglePublished,
   onDelete,
 }: {
   preset: KartuPreset
-  busy: boolean
-  onTogglePublished: (published: boolean) => void
+  onTogglePublished: (published: boolean) => Promise<void>
   onDelete: () => void
 }) {
+  const router = useRouter()
   const bermasalah = preset.missingCount > 0 || preset.orphanStepCount > 0
+
+  // Transisi per kartu, bukan satu `pending` bersama: menekan sakelar satu
+  // kartu tidak boleh mengunci kartu lain maupun sakelar fitur di kepala
+  // halaman.
+  //
+  // Sakelar langsung pindah (optimistis) dan kartu menulis "Menyimpan…" sampai
+  // data halaman selesai dimuat ulang. Menyimpan + refresh makan ±1 detik, dan
+  // sebelumnya sakelar diam selama itu lalu meloncat. `router.refresh()`
+  // sengaja dibungkus `startTransition` di dalam transisi yang sama: tanpa itu
+  // transisinya selesai lebih dulu, nilai optimistis kembali ke prop lama, dan
+  // sakelar sempat berkedip balik sebelum data baru tiba. Kalau penyimpanan
+  // gagal, prop tidak berubah, jadi sakelar kembali sendiri ke posisi semula.
+  const [isSaving, startSaving] = useTransition()
+  const [published, setOptimisticPublished] = useOptimistic(preset.published)
+
+  function ubahTayang(nilai: boolean) {
+    startSaving(async () => {
+      setOptimisticPublished(nilai)
+      await onTogglePublished(nilai)
+      startSaving(() => router.refresh())
+    })
+  }
 
   return (
     <div className={`${KARTU} hover:-translate-y-0.5 hover:shadow-lg`}>
@@ -274,7 +293,7 @@ function PresetCard({
             alt=""
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-            className={`object-contain transition-transform duration-300 group-hover:scale-[1.03] ${preset.published ? "" : "opacity-50 grayscale"}`}
+            className={`object-contain transition-transform duration-300 group-hover:scale-[1.03] ${published ? "" : "opacity-50 grayscale"}`}
           />
         ) : (
           // Paket tanpa foto TIDAK menampilkan kotak abu-abu kosong. Ikon plus
@@ -289,7 +308,7 @@ function PresetCard({
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
           {/* Draf paling depan: itu hal pertama yang perlu diketahui staff
               tentang paket yang tidak terlihat pelanggan. */}
-          {!preset.published && <Chip tone="dark" icon={EyeOff} label="Draf" />}
+          {!published && <Chip tone="dark" icon={EyeOff} label="Draf" />}
           {/* Kategori di depan: paket tanpa kategori tampil di "Lainnya" di
               halaman pelanggan, dan itu harus kelihatan dari deck. */}
           {preset.category ? (
@@ -351,19 +370,36 @@ function PresetCard({
         )}
 
         {/* z-20 supaya sakelar berada DI ATAS tautan yang menutupi kartu. */}
-        <label className="relative z-20 mt-auto flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2">
+        <label
+          aria-busy={isSaving}
+          className="relative z-20 mt-auto flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2"
+        >
           <span className="min-w-0 text-sm">
             <span className="block font-semibold leading-none">
-              {preset.published ? "Tayang" : "Draf"}
+              {published ? "Tayang" : "Draf"}
             </span>
-            <span className="mt-1 block truncate text-xs text-muted-foreground">
-              {preset.published ? "Terlihat pelanggan" : "Hanya terlihat staff"}
+            {/* `aria-live` supaya pembaca layar ikut mendengar "Menyimpan…"
+                lalu keterangan akhirnya, bukan hanya melihat sakelar pindah. */}
+            <span
+              aria-live="polite"
+              className="mt-1 flex items-center gap-1 truncate text-xs text-muted-foreground"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                  Menyimpan…
+                </>
+              ) : published ? (
+                "Terlihat pelanggan"
+              ) : (
+                "Hanya terlihat staff"
+              )}
             </span>
           </span>
           <Switch
-            checked={preset.published}
-            onCheckedChange={(v) => onTogglePublished(v === true)}
-            disabled={busy}
+            checked={published}
+            onCheckedChange={(v) => ubahTayang(v === true)}
+            disabled={isSaving}
             aria-label={`Tayangkan ${preset.name} ke pelanggan`}
           />
         </label>
@@ -394,7 +430,7 @@ function PresetCard({
               >
                 <Eye className="h-4 w-4" />
               </TooltipTrigger>
-              <TooltipContent>{preset.published ? "Lihat halaman paket" : "Pratinjau draf"}</TooltipContent>
+              <TooltipContent>{published ? "Lihat halaman paket" : "Pratinjau draf"}</TooltipContent>
             </Tooltip>
 
             <Tooltip>

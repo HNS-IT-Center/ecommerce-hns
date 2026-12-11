@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react"
 import { ArrowLeft, Briefcase, Check, Gamepad2, Loader2, Save, TriangleAlert } from "lucide-react"
 
 import { Switch } from "@/components/ui/switch"
@@ -667,9 +667,16 @@ function SakelarTayang({
   isNew: boolean
 }) {
   const router = useRouter()
-  const [published, setPublished] = useState(initialPublished)
-  const [busy, setBusy] = useState(false)
+  const [tersimpan, setTersimpan] = useState(initialPublished)
   const [error, setError] = useState<string | null>(null)
+
+  // Sakelar langsung pindah (optimistis) dan menulis "Menyimpan…" sampai
+  // selesai — sama dengan kartu di deck (`PresetCard`). Nilai yang sudah
+  // pasti tersimpan diperbarui di DALAM transisi, supaya nilai optimistis
+  // berpindah ke nilai akhir tanpa sempat berkedip balik. Kalau gagal,
+  // `tersimpan` tidak berubah dan sakelar kembali sendiri ke posisi semula.
+  const [isSaving, startSaving] = useTransition()
+  const [published, setOptimisticPublished] = useOptimistic(tersimpan)
 
   // Ikut nilai server setelah `router.refresh()` (mis. diubah dari tab lain).
   // Disesuaikan saat render, bukan di `useEffect` — pola yang dianjurkan React
@@ -677,25 +684,27 @@ function SakelarTayang({
   const [dariServer, setDariServer] = useState(initialPublished)
   if (dariServer !== initialPublished) {
     setDariServer(initialPublished)
-    setPublished(initialPublished)
+    setTersimpan(initialPublished)
   }
 
-  async function ubah(nilai: boolean) {
-    setBusy(true)
+  function ubah(nilai: boolean) {
     setError(null)
-    try {
-      const hasil = await setPcPrebuildPresetPublished(presetId, nilai)
-      if (!hasil.success) {
-        setError(hasil.error ?? "Status gagal diubah.")
-        return
+    startSaving(async () => {
+      setOptimisticPublished(nilai)
+      try {
+        const hasil = await setPcPrebuildPresetPublished(presetId, nilai)
+        if (!hasil.success) {
+          setError(hasil.error ?? "Status gagal diubah.")
+          return
+        }
+        startSaving(() => {
+          setTersimpan(hasil.published)
+          router.refresh()
+        })
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Status gagal diubah.")
       }
-      setPublished(hasil.published)
-      router.refresh()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Status gagal diubah.")
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
   return (
@@ -712,11 +721,25 @@ function SakelarTayang({
         <Switch
           checked={published}
           onCheckedChange={(v) => ubah(v === true)}
-          disabled={busy || isNew}
+          disabled={isSaving || isNew}
           aria-label="Tayangkan paket ini ke pelanggan"
         />
-        <span className={`text-sm font-semibold ${error ? "text-sale-red" : ""}`}>
-          {error ? "Gagal, coba lagi" : published ? "Tayang" : "Draf"}
+        <span
+          aria-live="polite"
+          className={`flex items-center gap-1.5 text-sm font-semibold ${error ? "text-sale-red" : ""}`}
+        >
+          {isSaving ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+              <span className="text-muted-foreground">Menyimpan…</span>
+            </>
+          ) : error ? (
+            "Gagal, coba lagi"
+          ) : published ? (
+            "Tayang"
+          ) : (
+            "Draf"
+          )}
         </span>
       </TooltipTrigger>
       <TooltipContent>
