@@ -15,6 +15,7 @@ import { RelatedProducts } from "@/features/product/components/related-products"
 import { resolveSiteUrl } from "@/lib/utils/site-url"
 import { calculateProductPrice } from "@/features/product/lib/calculate-product-price"
 import { formatRupiah } from "@/lib/utils"
+import { orderVariationValues } from "@/lib/utils/variation-value-order"
 import { env } from "@/config/env"
 import {
   displayStockStatus,
@@ -152,11 +153,18 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
     }
   }
 
+  // Isinya tetap dari varian (di atas), tapi URUTANNYA dari induk: `attr.options`
+  // induk keluar menurut `product_attributes.position`, yang ditulis editor varian
+  // saat staff menyeret chip di admin. Tanpa ini chip mengikuti urutan baris
+  // varian dan urutan dari admin tidak pernah sampai ke pelanggan.
   const variantAttributes = (product.attributes || [])
     .filter((attr) => attr.variation)
     .map((attr) => ({
       name: attr.name,
-      options: optionsFromVariations.get(attr.name.trim().toLowerCase()) ?? [],
+      options: orderVariationValues(
+        optionsFromVariations.get(attr.name.trim().toLowerCase()) ?? [],
+        attr.options,
+      ),
     }))
     .filter((attr) => attr.options.length > 0)
 
