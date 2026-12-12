@@ -23,7 +23,16 @@ export const productInclude = {
   images: { orderBy: { position: "asc" as const } },
   attributes: {
     include: { attribute: true, value: true },
-    orderBy: { position: "asc" as const },
+    // `attributeId`/`valueId` sebagai pemecah seri: ratusan produk warisan
+    // impor punya `position` yang sama untuk semua nilainya. Tanpa pemecah,
+    // urutan seri diserahkan ke rencana kueri database dan bisa berbeda antara
+    // halaman produk dan PC Builder (`bacaUrutanAtributInduk`). Urutan ini sama
+    // dengan urutan indeks unik yang selama ini kebetulan dipakai.
+    orderBy: [
+      { position: "asc" as const },
+      { attributeId: "asc" as const },
+      { valueId: "asc" as const },
+    ],
   },
   // Varian hanya dipakai untuk dua hal oleh mapper: menghitung harga "mulai
   // dari" (butuh harga saja) dan menandai atribut mana yang membedakan varian

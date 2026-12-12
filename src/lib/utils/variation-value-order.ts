@@ -94,3 +94,59 @@ export function parseVariationValueOrder(raw: unknown): VariationValueOrder {
   }
   return hasil
 }
+
+/**
+ * Urutkan daftar VARIAN (bukan nilai) menurut urutan nilai atribut induknya —
+ * aturan yang sama dengan chip di halaman produk.
+ *
+ * Halaman produk menampilkan satu deret chip per atribut, diurutkan menurut
+ * `position` baris atribut induk. Layar yang menampilkan varian sebagai daftar
+ * datar (PC Builder) memakai fungsi ini supaya urutannya sama: dibandingkan
+ * menurut atribut pertama induk, lalu atribut kedua, dan seterusnya. Nilai yang
+ * tidak ada di induk menyusul di belakang; seri mempertahankan urutan masuk.
+ *
+ * @param parentRows Baris atribut induk, SUDAH terurut `position` naik.
+ * @param attributesOf Pasangan nama–nilai atribut milik satu varian.
+ */
+export function sortVariationsByParentOrder<T>(
+  variations: T[],
+  parentRows: { name: string; value: string }[],
+  attributesOf: (variation: T) => { name: string; value: string }[],
+): T[] {
+  if (variations.length < 2 || parentRows.length === 0) return variations
+
+  // Peringkat nilai per atribut, dan urutan atribut menurut kemunculan pertama.
+  const peringkat = new Map<string, Map<string, number>>()
+  for (const row of parentRows) {
+    const kunci = variationValueOrderKey(row.name)
+    let nilai = peringkat.get(kunci)
+    if (!nilai) {
+      nilai = new Map()
+      peringkat.set(kunci, nilai)
+    }
+    const v = row.value.trim().toLowerCase()
+    if (!nilai.has(v)) nilai.set(v, nilai.size)
+  }
+  const urutanAtribut = [...peringkat.keys()]
+
+  const kunciVarian = (variation: T): number[] => {
+    const milik = new Map(
+      attributesOf(variation).map((a) => [variationValueOrderKey(a.name), a.value.trim().toLowerCase()]),
+    )
+    return urutanAtribut.map((attr) => {
+      const v = milik.get(attr)
+      const r = v === undefined ? undefined : peringkat.get(attr)?.get(v)
+      return r ?? Number.MAX_SAFE_INTEGER
+    })
+  }
+
+  return variations
+    .map((variation, index) => ({ variation, index, kunci: kunciVarian(variation) }))
+    .sort((a, b) => {
+      for (let i = 0; i < a.kunci.length; i++) {
+        if (a.kunci[i] !== b.kunci[i]) return a.kunci[i] - b.kunci[i]
+      }
+      return a.index - b.index
+    })
+    .map((x) => x.variation)
+}

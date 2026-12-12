@@ -7,6 +7,7 @@ import { displayStockCount, getStockDisplayMode, type StockDisplayMode } from "@
 import { buildVariationLabel, cheapestAvailableVariation } from "@/lib/utils/variation"
 import type { AttributeRequirementGroup } from "@/lib/pc-builder/compatibility"
 import { pageIdsByCardPrice, reorderByIds } from "@/lib/pc-builder/price-sort"
+import { sortVariationsByParentOrder } from "@/lib/utils/variation-value-order"
 
 /**
  * ATURAN HARGA & STOK — satu-satunya yang berlaku di seluruh PC Builder:
@@ -69,7 +70,9 @@ const PILIH_VARIAN = {
   stockQty: true,
   stockStatus: true,
   images: { orderBy: { position: "asc" }, take: 1, select: { url: true } },
-  attributes: { select: { value: { select: { value: true } } } },
+  // Nama atribut ikut dibaca untuk mengurutkan varian menurut induknya — lihat
+  // `urutkanVarian`.
+  attributes: { select: { attribute: { select: { name: true } }, value: { select: { value: true } } } },
 } satisfies Prisma.ProductSelect
 
 const PILIH_ATRIBUT = {
@@ -78,6 +81,44 @@ const PILIH_ATRIBUT = {
 } satisfies Prisma.ProductAttributeSelect
 
 type BarisVarian = Prisma.ProductGetPayload<{ select: typeof PILIH_VARIAN }>
+
+type BarisAtributInduk = { name: string; value: string }
+
+/**
+ * Baris atribut milik tiap induk, terurut `position` — sumber urutan yang SAMA
+ * dengan chip varian di halaman produk (`productInclude` → `orderBy: position`).
+ *
+ * Dibaca lewat kueri sendiri, bukan dari `attributes` di kartu: di kartu
+ * relasi itu disaring ke atribut kompatibilitas langkah yang sedang dibuka,
+ * jadi atribut pembeda varian sering tidak ikut.
+ */
+async function bacaUrutanAtributInduk(parentIds: number[]): Promise<Map<number, BarisAtributInduk[]>> {
+  const hasil = new Map<number, BarisAtributInduk[]>()
+  if (parentIds.length === 0) return hasil
+  const rows = await getPrisma().productAttribute.findMany({
+    where: { productId: { in: parentIds } },
+    // Pemecah seri yang sama dengan `productInclude` di `db-mapper.ts`.
+    orderBy: [{ position: "asc" }, { attributeId: "asc" }, { valueId: "asc" }],
+    select: { productId: true, attribute: { select: { name: true } }, value: { select: { value: true } } },
+  })
+  for (const row of rows) {
+    const daftar = hasil.get(row.productId) ?? []
+    daftar.push({ name: row.attribute.name, value: row.value.value })
+    hasil.set(row.productId, daftar)
+  }
+  return hasil
+}
+
+/**
+ * Varian dalam urutan yang diatur staff di admin, bukan urutan id. Tanpa ini
+ * daftar varian di PC Builder (kartu, Quick Preview, pemilih varian) tampil
+ * dalam urutan pembuatan barisnya, berbeda dari chip di halaman produk.
+ */
+function urutkanVarian(variations: BarisVarian[], induk: BarisAtributInduk[] | undefined): BarisVarian[] {
+  return sortVariationsByParentOrder(variations, induk ?? [], (v) =>
+    v.attributes.map((a) => ({ name: a.attribute.name, value: a.value.value })),
+  )
+}
 
 function petakanVarian(v: BarisVarian, mode: StockDisplayMode): BuilderVariation {
   const harga = hargaBerlaku(v.regularPrice, v.salePrice, v.saleEndDate)
@@ -370,9 +411,13 @@ export async function fetchBuilderProducts({
     paginatedProducts = products.slice(0, limit)
   }
 
+  const urutanInduk = await bacaUrutanAtributInduk(
+    paginatedProducts.filter((p) => p.variations.length > 1).map((p) => p.id),
+  )
+
   // Format mapping
   const mappedProducts = paginatedProducts.map(p => {
-    const variations = p.variations.map((v) => petakanVarian(v, stockDisplayMode))
+    const variations = urutkanVarian(p.variations, urutanInduk.get(p.id)).map((v) => petakanVarian(v, stockDisplayMode))
     const harga = hargaBerlaku(p.regularPrice, p.salePrice, p.saleEndDate)
 
     // Induk VARIABLE menumpang variannya untuk harga & ketersediaan — SELALU,
@@ -479,6 +524,14 @@ export async function fetchBuilderProductsByIds(ids: number[]): Promise<BuilderP
   })
 
   const stockDisplayMode = await getStockDisplayMode()
+  const urutanInduk = await bacaUrutanAtributInduk([
+    ...new Set(
+      products.flatMap((p) => [
+        ...(p.parent && p.parent.variations.length > 1 ? [p.parent.id] : []),
+        ...(p.variations.length > 1 ? [p.id] : []),
+      ]),
+    ),
+  ])
 
   return products.map(p => {
     const harga = hargaBerlaku(p.regularPrice, p.salePrice, p.saleEndDate)
@@ -491,7 +544,7 @@ export async function fetchBuilderProductsByIds(ids: number[]): Promise<BuilderP
     }))
 
     if (p.parent) {
-      const saudara = p.parent.variations.map((v) => petakanVarian(v, stockDisplayMode))
+      const saudara = urutkanVarian(p.parent.variations, urutanInduk.get(p.parent.id)).map((v) => petakanVarian(v, stockDisplayMode))
 
       return {
         id: p.id,
@@ -516,7 +569,7 @@ export async function fetchBuilderProductsByIds(ids: number[]): Promise<BuilderP
       }
     }
 
-    const variations = p.variations.map((v) => petakanVarian(v, stockDisplayMode))
+    const variations = urutkanVarian(p.variations, urutanInduk.get(p.id)).map((v) => petakanVarian(v, stockDisplayMode))
     // Sama dengan grid: harga induk diabaikan selama ada varian — lihat `hargaKartu`.
     const termurah = variations.length > 0 ? cheapestAvailableVariation(variations) : null
 
