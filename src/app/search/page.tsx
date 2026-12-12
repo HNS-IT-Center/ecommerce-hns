@@ -174,7 +174,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
           <div className="flex flex-col gap-8 md:flex-row">
             {/* Sidebar Desktop */}
-            <div className="hidden w-64 shrink-0 md:block border-r border-border pr-6">
+            <div className="hidden w-72 shrink-0 md:block">
               <div className="pb-8">
                 <ShopSidebar
                   categories={categories}
@@ -188,16 +188,19 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
             {/* Product Grid Area */}
             <div className="flex-1 flex flex-col">
-              <div className="mb-6 flex flex-col sm:flex-row gap-4 items-center justify-between w-full">
+              {/* Bilah alat: kotak cari + urutan dalam satu kotak putih. Baru
+                  sebaris mulai `xl`; di bawahnya ruang di samping sidebar tidak
+                  cukup untuk keduanya, jadi urutan turun ke baris kedua. */}
+              <div className="mb-6 flex w-full flex-col gap-3 rounded-2xl border border-border bg-card p-3 xl:flex-row xl:items-center">
                 {/* Sama seperti `/shop`: hanya dari `md` ke atas. Di mobile
                     kotak ini tergulung hilang, dan perannya diambil kotak
                     "Kata Kunci" di dalam sheet filter yang gelembungnya
                     `fixed`. Kata kunci yang aktif tetap terlihat di mobile
                     karena halaman ini sudah memakainya sebagai judul. */}
-                <div className="hidden md:block md:flex-1">
-                  <LiveSearch basePath="/search" paramName={SEARCH_PARAM} />
+                <div className="hidden min-w-0 md:block xl:flex-1">
+                  <LiveSearch basePath="/search" paramName={SEARCH_PARAM} fullWidth inputClassName="h-10 rounded-xl border-field-border bg-field" />
                 </div>
-                <div className="w-full sm:ml-auto sm:w-auto">
+                <div className="min-w-0 xl:ml-auto">
                   <ShopSort basePath="/search" />
                 </div>
               </div>

@@ -3,6 +3,17 @@
 @import "shadcn/tailwind.css";
 @plugin "@tailwindcss/typography";
 
+/* `dark:` hanya menyala di bawah kelas `.dark`, BUKAN mengikuti mode gelap
+   perangkat.
+
+   Tailwind v4 bawaannya memakai `prefers-color-scheme`. Situs ini tidak punya
+   mode gelap, tapi komponen shadcn (input, checkbox, select, tombol outline)
+   membawa kelas `dark:bg-input/30` dan sejenisnya. Akibatnya di HP/laptop yang
+   memakai mode gelap, kotak isian berubah merah muda pudar (`--input` 30%)
+   sementara seluruh halaman tetap terang. Blok `.dark` di bawah tetap berlaku
+   kalau suatu hari kelasnya benar-benar dipasang. */
+@custom-variant dark (&:is(.dark *));
+
 @theme inline {
   --color-background: var(--background);
   --color-page: var(--page);
@@ -344,6 +355,10 @@
 
 @theme inline {
   --color-brand-green: var(--primary-500);
+  /* Isian kotak cari/filter di Shop: putih tulang hangat. Cukup gelap untuk
+     terbaca sebagai kotak di atas kartu putih, tanpa nada merah `--input`. */
+  --color-field: #f6f4ef;
+  --color-field-border: #e6e1d6;
   --color-sale-red: var(--accent-500);
   --color-whatsapp: #25d366;
   --color-success: var(--text-500);

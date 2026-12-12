@@ -176,7 +176,7 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
 
           <div className="flex flex-col gap-8 md:flex-row">
             {/* Sidebar Desktop */}
-            <div className="hidden w-64 shrink-0 md:block border-r border-border pr-6">
+            <div className="hidden w-72 shrink-0 md:block">
               <div className="pb-8">
                 <ShopSidebar categories={categories} brands={brands} maxPriceLimit={maxPriceLimit} />
               </div>
@@ -184,7 +184,10 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
 
             {/* Product Grid Area */}
             <div className="flex-1 flex flex-col">
-              <div className="mb-6 flex flex-col sm:flex-row gap-4 items-center justify-between w-full">
+              {/* Bilah alat: kotak cari + urutan dalam satu kotak putih. Baru
+                  sebaris mulai `xl`; di bawahnya ruang di samping sidebar tidak
+                  cukup untuk keduanya, jadi urutan turun ke baris kedua. */}
+              <div className="mb-6 flex w-full flex-col gap-3 rounded-2xl border border-border bg-card p-3 xl:flex-row xl:items-center">
                 {/* Kotak pencarian di atas grid hanya dari `md` ke atas.
 
                     Di mobile ia tergulung hilang begitu pembeli menelusuri
@@ -194,10 +197,10 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
                     `/search` dan membuang seluruh filternya. Di mobile
                     perannya diambil alih kotak "Kata Kunci" di dalam sheet
                     filter, yang gelembungnya juga `fixed`. */}
-                <div className="hidden md:block md:flex-1">
-                  <LiveSearch />
+                <div className="hidden min-w-0 md:block xl:flex-1">
+                  <LiveSearch fullWidth inputClassName="h-10 rounded-xl border-field-border bg-field" />
                 </div>
-                <div className="w-full sm:ml-auto sm:w-auto">
+                <div className="min-w-0 xl:ml-auto">
                   <ShopSort />
                 </div>
               </div>

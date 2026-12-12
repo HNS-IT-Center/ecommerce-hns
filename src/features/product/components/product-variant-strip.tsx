@@ -208,12 +208,12 @@ export function ProductVariantStrip({
                   disabled={isUnavailable}
                   aria-pressed={isActive}
                   className={cn(
-                    "rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
+                    "rounded-lg border px-3.5 py-2 text-sm font-medium transition-all",
                     isUnavailable
-                      ? "cursor-not-allowed border-border/60 bg-muted/40 text-muted-foreground/50 line-through"
+                      ? "cursor-not-allowed border-dashed border-slate-200 bg-transparent text-muted-foreground/50 line-through"
                       : isActive
-                        ? "border-brand-green bg-brand-green/10 text-brand-green"
-                        : "border-border text-foreground hover:border-brand-green/50",
+                        ? "border-brand-green bg-brand-green/10 text-brand-green shadow-xs ring-1 ring-brand-green"
+                        : "border-slate-200 bg-card text-foreground shadow-xs hover:-translate-y-px hover:border-brand-green hover:bg-brand-green/5 hover:text-brand-green hover:shadow-sm active:translate-y-0",
                   )}
                 >
                   {option}

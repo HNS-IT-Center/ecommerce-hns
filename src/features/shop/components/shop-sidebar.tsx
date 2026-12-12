@@ -230,17 +230,39 @@ export function ShopSidebar({
     return numbers ? parseInt(numbers, 10) : 0
   }
 
+  /**
+   * Di desktop sidebar ini berdiri sebagai kotak putih sendiri (pola mockup
+   * Shop, Desember 2026): judul + "Hapus Filter" di kepala kotak, tiap bagian
+   * dipisah garis tipis dengan padding di dalam kotak. Di mobile ia hidup di
+   * dalam sheet yang sudah punya wadahnya sendiri, jadi tampilannya tidak
+   * diubah. Yang berbeda HANYA kelas — isi dan perilaku tiap bagian sama.
+   */
+  const section = isMobile ? "border-b border-border pb-6 mb-6" : "border-b border-border px-5 py-4"
+  const lastSection = isMobile ? "pb-6 mb-6" : "px-5 py-4"
+
   return (
-    <div className="flex flex-col pb-10">
-      <div className="flex items-center justify-between mb-4 border-b border-border pb-4">
-        {isMobile && <h2 className="text-xl font-bold">Filters</h2>}
-        <button 
-          onClick={clearFilters}
-          className={`text-sm font-semibold text-sale-red hover:underline transition-all ${!isMobile ? 'ml-auto' : ''}`}
-        >
-          Hapus Filter
-        </button>
-      </div>
+    <div className={isMobile ? "flex flex-col pb-10" : "flex flex-col rounded-2xl border border-border bg-card"}>
+      {isMobile ? (
+        <div className="flex items-center justify-between mb-4 border-b border-border pb-4">
+          <h2 className="text-xl font-bold">Filters</h2>
+          <button
+            onClick={clearFilters}
+            className="text-sm font-semibold text-sale-red hover:underline transition-all"
+          >
+            Hapus Filter
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+          <h2 className="text-[15px] font-extrabold">Filter</h2>
+          <button
+            onClick={clearFilters}
+            className="text-sm font-semibold text-sale-red hover:underline transition-all"
+          >
+            Hapus Filter
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-col w-full">
         {/* Kata Kunci — HANYA di mobile.
@@ -269,6 +291,7 @@ export function ShopSidebar({
               paramName={searchParamName}
               placeholder="Cari di dalam hasil..."
               fullWidth
+              inputClassName="border-field-border bg-field"
             />
             <p className="mt-2 text-xs text-muted-foreground">
               Menyaring hasil yang sedang tampil, tanpa membatalkan filter di bawah.
@@ -277,7 +300,7 @@ export function ShopSidebar({
         )}
 
         {/* Kategori Filter */}
-        <div className="border-b border-border pb-6 mb-6">
+        <div className={section}>
           <button 
             onClick={() => toggleSection("category")}
             className="flex w-full items-center justify-between group py-1 mb-2"
@@ -294,7 +317,7 @@ export function ShopSidebar({
                   placeholder="Cari kategori..." 
                   value={categorySearch}
                   onChange={e => setCategorySearch(e.target.value)}
-                  className="pl-9 h-9" 
+                  className="pl-9 h-9 border-field-border bg-field" 
                 />
               </div>
 
@@ -361,7 +384,7 @@ export function ShopSidebar({
 
         {/* Brand Filter */}
         {brands.length > 0 && (
-          <div className="border-b border-border pb-6 mb-6">
+          <div className={section}>
             <button 
               onClick={() => toggleSection("brand")}
               className="flex w-full items-center justify-between group py-1 mb-2"
@@ -378,7 +401,7 @@ export function ShopSidebar({
                     placeholder="Cari merek..." 
                     value={brandSearch}
                     onChange={e => setBrandSearch(e.target.value)}
-                    className="pl-9 h-9" 
+                    className="pl-9 h-9 border-field-border bg-field" 
                   />
                 </div>
 
@@ -408,7 +431,7 @@ export function ShopSidebar({
         )}
 
         {/* Harga Filter */}
-        <div className="border-b border-border pb-6 mb-6">
+        <div className={section}>
           <button 
             onClick={() => toggleSection("price")}
             className="flex w-full items-center justify-between group py-1 mb-2"
@@ -422,7 +445,7 @@ export function ShopSidebar({
               <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">Rp</span>
                   <Input 
-                    className="pl-10 h-10 bg-background" 
+                    className="pl-10 h-10 border-field-border bg-field" 
                     value={localPriceRange[0] === 0 ? "" : formatIDR(localPriceRange[0])}
                     onBlur={handlePriceCommit}
                     onKeyDown={(e) => e.key === 'Enter' && handlePriceCommit()}
@@ -436,7 +459,7 @@ export function ShopSidebar({
               <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">Rp</span>
                   <Input 
-                    className="pl-10 h-10 bg-background" 
+                    className="pl-10 h-10 border-field-border bg-field" 
                     value={localPriceRange[1] === maxPriceLimit ? "" : formatIDR(localPriceRange[1])}
                     onBlur={handlePriceCommit}
                     onKeyDown={(e) => e.key === 'Enter' && handlePriceCommit()}
@@ -452,7 +475,7 @@ export function ShopSidebar({
         </div>
 
         {/* Promo Filter */}
-        <div className="pb-6 mb-6">
+        <div className={lastSection}>
           <button 
             onClick={() => toggleSection("other")}
             className="flex w-full items-center justify-between group py-1 mb-2"

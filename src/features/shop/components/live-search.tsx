@@ -19,6 +19,8 @@ interface LiveSearchProps {
    * sendiri.
    */
   fullWidth?: boolean
+  /** Kelas tambahan untuk kotak input, mis. gaya terisi di bilah alat Shop. */
+  inputClassName?: string
 }
 
 export function LiveSearch({
@@ -26,6 +28,7 @@ export function LiveSearch({
   paramName = "search",
   placeholder = "Cari produk...",
   fullWidth = false,
+  inputClassName,
 }: LiveSearchProps = {}) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -88,7 +91,7 @@ export function LiveSearch({
         placeholder={placeholder}
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
-        className="pl-9 pr-9 bg-background"
+        className={cn("pl-9 pr-9 bg-background", inputClassName)}
       />
       {/* Tombol kosongkan. Di mobile kotak ini hidup di dalam sheet filter,
           dan menghapus kata kunci dengan menahan backspace di papan ketik
