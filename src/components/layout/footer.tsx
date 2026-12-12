@@ -18,6 +18,7 @@ import { env } from "@/config/env"
 import { getThemeSettings } from "@/lib/theme/settings"
 import { ChristmasLights } from "@/components/theme/christmas/lights"
 import { ChristmasFooterSnow } from "@/components/theme/christmas/snow"
+import { ChristmasPauseOffscreen } from "@/components/theme/christmas/pause-offscreen"
 import { cn } from "@/lib/utils"
 import { InstallAppButton } from "@/features/pwa/components/install-app-button"
 
@@ -55,7 +56,13 @@ export async function Footer() {
       {isChristmas && (
         <ChristmasLights placement="footer" idPrefix="ftr" className="top-0 z-20 -mt-[3px]" />
       )}
-      {isChristmas && <ChristmasFooterSnow />}
+      {isChristmas && (
+        <>
+          <ChristmasFooterSnow />
+          {/* Menjeda salju & kedip lampu di atas selama footer di luar layar. */}
+          <ChristmasPauseOffscreen />
+        </>
+      )}
       {/* `relative z-10` menaikkan isi footer ke atas lapisan pola di
           belakangnya — tanpa ini teksnya tetap terbaca, tapi berada di lapisan
           yang sama dan urutannya bergantung pada urutan DOM saja. */}

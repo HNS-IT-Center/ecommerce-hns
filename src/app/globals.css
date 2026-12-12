@@ -461,7 +461,46 @@
 /* Kedip lampu. Pendar (bukan bohlamnya) yang meredup, dengan durasi & jeda
    yang diacak per bohlam di `lights.tsx`. */
 .xmas-glow {
+  opacity: 0.7;
+}
+
+/* Hanya sepertiga bohlam yang berkedip (lihat `StrandView`); sisanya diam di
+   kecerahan rata-rata kedipan. */
+.xmas-glow-twinkle {
   animation: xmas-twinkle 3.6s ease-in-out infinite;
+}
+
+/* Bohlam di tepi kanvas lampu yang baru terlihat di layar selebar N piksel
+   (`REVEAL_AT` di lights.tsx — daftar ambangnya HARUS sama). Di bawah ambang
+   itu bohlamnya di luar layar: `display: none` membuatnya tidak dilukis, tidak
+   berkedip, dan tidak menjadi lapisan GPU. */
+.xmas-vw-360, .xmas-vw-400, .xmas-vw-480, .xmas-vw-560,
+.xmas-vw-768, .xmas-vw-1024, .xmas-vw-1280, .xmas-vw-1440, .xmas-vw-1680, .xmas-vw-1920 {
+  display: none;
+}
+@media (min-width: 360px) { .xmas-vw-360 { display: block; } }
+@media (min-width: 400px) { .xmas-vw-400 { display: block; } }
+@media (min-width: 480px) { .xmas-vw-480 { display: block; } }
+@media (min-width: 560px) { .xmas-vw-560 { display: block; } }
+@media (min-width: 768px) { .xmas-vw-768 { display: block; } }
+@media (min-width: 1024px) { .xmas-vw-1024 { display: block; } }
+@media (min-width: 1280px) { .xmas-vw-1280 { display: block; } }
+@media (min-width: 1440px) { .xmas-vw-1440 { display: block; } }
+@media (min-width: 1680px) { .xmas-vw-1680 { display: block; } }
+@media (min-width: 1920px) { .xmas-vw-1920 { display: block; } }
+
+/* Footer yang sedang di luar layar: salju dan kedip lampunya DIJEDA, bukan
+   terus dihitung tanpa ada yang melihat (`ChristmasPauseOffscreen`). Di
+   /build-pc footer hampir selalu di luar layar. */
+[data-xmas-paused] .xmas-drop,
+[data-xmas-paused] .xmas-glow-twinkle {
+  animation-play-state: paused;
+}
+
+/* Selama dijeda, keping salju footer juga melepas lapisan GPU-nya — memori
+   grafis itulah yang paling cepat habis di HP lemah. */
+[data-xmas-paused] .xmas-drop {
+  will-change: auto;
 }
 
 @keyframes xmas-twinkle {
@@ -711,7 +750,7 @@ header[data-decor="intro"] .xmas-wire {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .xmas-glow,
+  .xmas-glow-twinkle,
   .xmas-flake,
   .xmas-drop {
     animation: none;

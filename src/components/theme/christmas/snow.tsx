@@ -32,7 +32,11 @@ type Flake = {
   duration: number
   delay: number
   drift: number
-  /** Hanya tampil dari `sm` ke atas — ponsel mendapat sekitar sepertiganya. */
+  /**
+   * Hanya tampil dari `sm` ke atas. Ponsel mendapat sebagian kecil saja
+   * (`mobileShare`: 20–30%) — di HP lemah tiap keping yang jatuh adalah
+   * animasi tanpa akhir, dan beberapa keping sudah cukup terbaca sebagai salju.
+   */
   wideOnly: boolean
 }
 
@@ -52,8 +56,8 @@ function buildFlakes(seed: number, count: number, o: { minSize: number; sizeRang
   })
 }
 
-const BACK_FLAKES = buildFlakes(41, 36, { minSize: 7, sizeRange: 12, minDur: 11, durRange: 12, mobileShare: 0.35 })
-const BAND_FLAKES = buildFlakes(43, 14, { minSize: 9, sizeRange: 13, minDur: 6, durRange: 6, mobileShare: 0.45 })
+const BACK_FLAKES = buildFlakes(41, 36, { minSize: 7, sizeRange: 12, minDur: 11, durRange: 12, mobileShare: 0.2 })
+const BAND_FLAKES = buildFlakes(43, 14, { minSize: 9, sizeRange: 13, minDur: 6, durRange: 6, mobileShare: 0.3 })
 
 function FlakeSvg({ flake, className }: { flake: Flake; className?: string }) {
   const style = {
@@ -103,7 +107,7 @@ export function ChristmasSnowBand() {
 /* Footer                                                                   */
 /* ------------------------------------------------------------------------ */
 
-const FOOTER_FLAKES = buildFlakes(47, 50, { minSize: 2, sizeRange: 4.5, minDur: 7, durRange: 8, mobileShare: 0.5 })
+const FOOTER_FLAKES = buildFlakes(47, 50, { minSize: 2, sizeRange: 4.5, minDur: 7, durRange: 8, mobileShare: 0.3 })
 
 /**
  * Salju putih yang turun di footer, plus barisan cemara bersalju di dasarnya.

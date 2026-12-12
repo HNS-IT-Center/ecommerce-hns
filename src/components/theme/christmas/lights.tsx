@@ -13,7 +13,7 @@ import { r1, seededRandom } from "./random"
  *   - bohlam menggantung TEGAK LURUS kawat lalu ditarik gravitasi (setengah
  *     sudut kawat + sedikit acak), jadi yang di lereng kawat ikut miring,
  *   - warna diacak tanpa dua tetangga sama, ukurannya beda-beda tipis,
- *   - tiap bohlam berkedip dengan irama dan jedanya sendiri.
+ *   - bohlam yang berkedip (sepertiganya) punya irama dan jedanya sendiri.
  *
  * TANPA JAVASCRIPT DI KLIEN. Susunannya dihitung sekali saat modul dimuat,
  * dengan benih tetap, pada kanvas yang LEBIH LEBAR dari layar mana pun lalu
@@ -49,6 +49,11 @@ type Bulb = {
   color: number
   delay: number
   duration: number
+  /**
+   * Lebar layar terkecil (piksel, salah satu `REVEAL_AT`) yang memperlihatkan
+   * bohlam ini; `null` = terlihat di layar mana pun. Lihat `REVEAL_AT`.
+   */
+  reveal: number | null
 }
 
 type Strand = {
@@ -72,6 +77,38 @@ type StrandOptions = {
   perSpan: number
   scale: number
   stagger: number
+  /** Ambang lebar layar untuk `Bulb.reveal` — salah satu daftar `REVEAL_AT`. */
+  revealAt: readonly number[]
+}
+
+/**
+ * Ambang lebar layar tempat bohlam di tepi kanvas mulai terlihat.
+ *
+ * Kanvas jauh lebih lebar dari layar dan dipotong di tengah, jadi bohlam di
+ * kedua ujungnya hampir selalu di luar layar — di desktop 1366px sekitar
+ * sepertiganya. Tanpa penanda ini bohlam itu tetap ikut dilukis, berkedip, dan
+ * menjadi lapisan GPU tanpa pernah terlihat; di HP lemah itulah yang membuat
+ * tema Natal berat. Bohlam bertanda `xmas-vw-N` di-`display: none` sampai
+ * layarnya minimal N piksel (globals.css), murni CSS, tanpa JavaScript.
+ *
+ * Ambangnya selalu dibulatkan KE BAWAH, jadi bohlam boleh muncul sedikit
+ * lebih awal (masih di luar layar) tapi tidak pernah tersembunyi saat
+ * seharusnya terlihat. Daftar ini harus sama persis dengan aturan
+ * `.xmas-vw-*` di globals.css.
+ */
+export const REVEAL_AT = {
+  compact: [360, 400, 480, 560],
+  wide: [768, 1024, 1280, 1440, 1680, 1920],
+} as const
+
+/** Margin pendar bohlam (radius 15px + kemiringan), piksel. */
+const REVEAL_MARGIN = 24
+
+function revealFor(x: number, width: number, revealAt: readonly number[]): number | null {
+  const needed = 2 * (Math.abs(x - width / 2) - REVEAL_MARGIN)
+  let reveal: number | null = null
+  for (const at of revealAt) if (at <= needed) reveal = at
+  return reveal
 }
 
 function buildStrand(o: StrandOptions): Strand {
@@ -122,6 +159,7 @@ function buildStrand(o: StrandOptions): Strand {
         color,
         delay: Math.round(rand() * 400) / 100,
         duration: Math.round((2.8 + rand() * 2.6) * 100) / 100,
+        reveal: revealFor(x, o.width, o.revealAt),
       })
     }
   }
@@ -137,12 +175,12 @@ function buildStrand(o: StrandOptions): Strand {
  */
 const STRANDS = {
   header: {
-    wide: buildStrand({ seed: 11, width: 2200, height: 46, span: 120, sagMin: 8, sagRange: 9, perSpan: 3, scale: 1, stagger: 0.28 }),
-    compact: buildStrand({ seed: 5, width: 900, height: 34, span: 160, sagMin: 5, sagRange: 5, perSpan: 2, scale: 0.7, stagger: 0.9 }),
+    wide: buildStrand({ seed: 11, width: 2200, height: 46, span: 120, sagMin: 8, sagRange: 9, perSpan: 3, scale: 1, stagger: 0.28, revealAt: REVEAL_AT.wide }),
+    compact: buildStrand({ seed: 5, width: 900, height: 34, span: 160, sagMin: 5, sagRange: 5, perSpan: 2, scale: 0.7, stagger: 0.9, revealAt: REVEAL_AT.compact }),
   },
   footer: {
-    wide: buildStrand({ seed: 23, width: 2200, height: 46, span: 130, sagMin: 7, sagRange: 8, perSpan: 3, scale: 0.95, stagger: 0.28 }),
-    compact: buildStrand({ seed: 29, width: 900, height: 34, span: 160, sagMin: 5, sagRange: 5, perSpan: 2, scale: 0.7, stagger: 0.9 }),
+    wide: buildStrand({ seed: 23, width: 2200, height: 46, span: 130, sagMin: 7, sagRange: 8, perSpan: 3, scale: 0.95, stagger: 0.28, revealAt: REVEAL_AT.wide }),
+    compact: buildStrand({ seed: 29, width: 900, height: 34, span: 160, sagMin: 5, sagRange: 5, perSpan: 2, scale: 0.7, stagger: 0.9, revealAt: REVEAL_AT.compact }),
   },
 } as const
 
@@ -257,7 +295,7 @@ function StrandView({
       {strand.bulbs.map((b, i) => (
         <span
           key={i}
-          className="xmas-bulb"
+          className={b.reveal === null ? "xmas-bulb" : `xmas-bulb xmas-vw-${b.reveal}`}
           data-i={i}
           data-x={b.x}
           data-y={b.y}
@@ -267,15 +305,23 @@ function StrandView({
             className="xmas-bulb-body"
             style={{ transform: `rotate(${b.angle}deg) scale(${b.scale})` }}
           >
-            {/* Pendar — inilah yang berkedip. */}
-            <span
-              className="xmas-glow"
-              style={{
-                background: GLOWS[b.color],
-                animationDelay: `-${b.delay}s`,
-                animationDuration: `${b.duration}s`,
-              }}
-            />
+            {/* Pendar. Hanya SEPERTIGA bohlam yang berkedip — satu dari tiap
+                tiga bohlam berurutan — sisanya menyala tenang. Sekilas
+                untaiannya tetap terbaca berkelip, tapi jumlah animasi yang
+                jalan terus-menerus tinggal sepertiganya; di HP lemah itu
+                bedanya terasa. */}
+            {i % 3 === 0 ? (
+              <span
+                className="xmas-glow xmas-glow-twinkle"
+                style={{
+                  background: GLOWS[b.color],
+                  animationDelay: `-${b.delay}s`,
+                  animationDuration: `${b.duration}s`,
+                }}
+              />
+            ) : (
+              <span className="xmas-glow" style={{ background: GLOWS[b.color] }} />
+            )}
             <svg width="14" height="25" viewBox="-7 -1 14 25" focusable="false">
               <path d={BULB_PATH} fill={`url(#${id}-b${b.color})`} />
               <ellipse cx=".5" cy="11.6" rx="2.2" ry="3.8" fill={PALETTE[b.color][0]} opacity=".5" />
