@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState, useMemo } from "react"
+import { useEffect, useRef, useState, useMemo, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { useRouter } from "next/navigation"
 import {
   sumBuilderSelections,
@@ -161,6 +162,27 @@ type DynamicBuilderViewProps = {
    * Tidak mengubah harga (CLAUDE.md §2.7).
    */
   showOverStockNote?: boolean
+}
+
+/**
+ * Lifts the mobile drawers and their backdrop out of the page wrapper into
+ * `document.body`.
+ *
+ * Their `z-[55]` only means something within the nearest stacking context.
+ * While the Christmas theme is on, the page wrapper gets `isolation: isolate`
+ * (globals.css, `.bg-page:has(.xmas-snow-back)`) so the snow paints between
+ * the page background and its content. That turned the whole page into one
+ * layer at z-auto, and MobileDock (`fixed z-50`, rendered by the root layout
+ * OUTSIDE that wrapper) ended up on top of the drawer — covering exactly the
+ * Print and Simpan buttons at the bottom of My Build.
+ *
+ * Rendered only while a drawer is open, which only happens after a tap, so
+ * `document` always exists here. React context (including AnimatePresence's
+ * presence tracking) flows through portals, so exit animations still run.
+ */
+function BodyPortal({ children }: { children: ReactNode }) {
+  if (typeof document === "undefined") return null
+  return createPortal(children, document.body)
 }
 
 /**
@@ -2192,51 +2214,57 @@ export function DynamicBuilderView({
       {/* MOBILE SIDEBAR: Steps Progress */}
       <AnimatePresence>
         {isMobileStepsOpen && (
-          <motion.div 
-            initial={{ y: "100%", opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: "100%", opacity: 0 }}
-            transition={{ type: "spring", bounce: 0, duration: 0.4 }}
-            // Sama seperti drawer My Build: panel di dalamnya sudah punya area
-            // scroll sendiri, jadi drawer ini tidak ikut men-scroll.
-            className="fixed inset-x-0 bottom-0 z-[55] bg-card rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.1)] border-t border-border/50 p-5 max-h-[85vh] overflow-hidden md:hidden print:hidden"
-          >
-            {renderStepsList()}
-          </motion.div>
+          <BodyPortal key="mobile-steps">
+            <motion.div 
+              initial={{ y: "100%", opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: "100%", opacity: 0 }}
+              transition={{ type: "spring", bounce: 0, duration: 0.4 }}
+              // Sama seperti drawer My Build: panel di dalamnya sudah punya area
+              // scroll sendiri, jadi drawer ini tidak ikut men-scroll.
+              className="fixed inset-x-0 bottom-0 z-[55] bg-card rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.1)] border-t border-border/50 p-5 max-h-[85vh] overflow-hidden md:hidden print:hidden"
+            >
+              {renderStepsList()}
+            </motion.div>
+          </BodyPortal>
         )}
       </AnimatePresence>
 
       {/* MOBILE SIDEBAR: My Build */}
       <AnimatePresence>
         {isMobileMyBuildOpen && (
-          <motion.div 
-            initial={{ y: "100%", opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: "100%", opacity: 0 }}
-            transition={{ type: "spring", bounce: 0, duration: 0.4 }}
-            // Panel My Build mengatur scroll-nya sendiri di dalam (daftar item
-            // scroll, ringkasan & tombol tetap terlihat), jadi drawer ini tidak
-            // ikut men-scroll supaya tidak ada dua scrollbar bertumpuk.
-            className="fixed inset-x-0 bottom-0 z-[55] bg-card rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.1)] border-t border-border/50 p-5 max-h-[85vh] overflow-hidden md:hidden print:hidden"
-          >
-            {renderMyBuildList()}
-          </motion.div>
+          <BodyPortal key="mobile-my-build">
+            <motion.div 
+              initial={{ y: "100%", opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: "100%", opacity: 0 }}
+              transition={{ type: "spring", bounce: 0, duration: 0.4 }}
+              // Panel My Build mengatur scroll-nya sendiri di dalam (daftar item
+              // scroll, ringkasan & tombol tetap terlihat), jadi drawer ini tidak
+              // ikut men-scroll supaya tidak ada dua scrollbar bertumpuk.
+              className="fixed inset-x-0 bottom-0 z-[55] bg-card rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.1)] border-t border-border/50 p-5 max-h-[85vh] overflow-hidden md:hidden print:hidden"
+            >
+              {renderMyBuildList()}
+            </motion.div>
+          </BodyPortal>
         )}
       </AnimatePresence>
 
       {/* OVERLAY FOR MOBILE DRAWERS */}
       <AnimatePresence>
         {(isMobileStepsOpen || isMobileMyBuildOpen) && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/40 z-[50] md:hidden"
-            onClick={() => {
-              setIsMobileStepsOpen(false)
-              setIsMobileMyBuildOpen(false)
-            }}
-          />
+          <BodyPortal key="mobile-drawer-backdrop">
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/40 z-[50] md:hidden"
+              onClick={() => {
+                setIsMobileStepsOpen(false)
+                setIsMobileMyBuildOpen(false)
+              }}
+            />
+          </BodyPortal>
         )}
       </AnimatePresence>
 
