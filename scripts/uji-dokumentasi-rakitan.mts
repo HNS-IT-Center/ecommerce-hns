@@ -62,9 +62,12 @@ const contoh = {
     finishedAt: "2026-11-17T08:12:00.000Z",
   },
   photos: [
-    { group: "first_build", title: "Rakitan jadi", fileName: "a.jpg", url: "https://files.uji/a.jpg" },
-    { group: "first_build", title: "Rakitan jadi 2", fileName: "b.jpg", url: "https://files.uji/b.jpg" },
-    { group: "work_proof", title: "Bukti selesai", fileName: null, url: "http://127.0.0.1:9000/c.jpg" },
+    // Urutan & arti kelompok sejak 17 Des 2026: work_proof (rakitan jadi) lebih dulu,
+    // first_build (sebelum dirakit) sesudahnya. `title` dari Ticketing sengaja dibuat
+    // beda dari label kita, supaya uji membuktikan label datang dari peta, bukan dari Ticketing.
+    { group: "work_proof", title: "Foto Mark Done", fileName: "a.jpg", url: "https://files.uji/a.jpg" },
+    { group: "work_proof", title: "Foto Mark Done 2", fileName: "b.jpg", url: "https://files.uji/b.jpg" },
+    { group: "first_build", title: "Susunan komponen", fileName: null, url: "http://127.0.0.1:9000/c.jpg" },
     { group: "kelompok_baru", title: "Judul Baru", fileName: "d.jpg", url: "https://files.uji/d.jpg" },
     { group: "components", title: "Komponen", fileName: "e.jpg", url: "javascript:alert(1)" },
     { group: "components", title: "Tanpa url" },
@@ -93,10 +96,19 @@ console.log("\n1. Parser murni")
   cek("photos tidak ada → daftar kosong", parseBuildDocumentation({ ...contoh, photos: undefined })?.photos.length === 0)
 
   const groups = groupBuildPhotos(doc?.photos ?? [])
-  cek("urutan kelompok dipertahankan", groups.map((g) => g.key).join(",") === "first_build,work_proof,kelompok_baru", groups.map((g) => g.key).join(","))
-  cek("label kelompok dikenal", groups[0]?.label === "Rakitan jadi" && groups[1]?.label === "Bukti selesai")
+  cek("urutan kelompok dipertahankan", groups.map((g) => g.key).join(",") === "work_proof,first_build,kelompok_baru", groups.map((g) => g.key).join(","))
+  cek("work_proof berlabel Rakitan jadi", groups[0]?.label === "Rakitan jadi", groups[0]?.label)
+  cek("first_build berlabel Sebelum dirakit", groups[1]?.label === "Sebelum dirakit", groups[1]?.label)
   cek("kelompok baru pakai judul foto pertama", groups[2]?.label === "Judul Baru")
-  cek("first_build berisi 2 foto", groups[0]?.photos.length === 2)
+  cek("work_proof berisi 2 foto", groups[0]?.photos.length === 2)
+  const semuaLabel = groupBuildPhotos(
+    ["work_proof", "revision", "first_build", "intake", "components"].map((group) => ({ group, title: "x", fileName: null, url: "https://files.uji/z.jpg" })),
+  ).map((g) => g.label)
+  cek(
+    "lima label sesuai Ticketing 17 Des",
+    semuaLabel.join("|") === "Rakitan jadi|Revisi rakitan|Sebelum dirakit|Saat tiket dibuat|Komponen saat masuk",
+    semuaLabel.join("|"),
+  )
 }
 
 console.log("\n2. Panggilan ke Ticketing")
@@ -178,7 +190,7 @@ function tiruTicketingDanFoto(fotoGagal: string[] = []) {
   const diambil = tiruTicketingDanFoto()
   const ok = await getBuildPhotoDownload(KODE, 3, flat[2]!.key)
   cek("nomor 3 → foto ketiga", ok.kind === "ok" && diambil[0] === flat[2]!.url)
-  cek("nama berkas ber-kode", ok.kind === "ok" && ok.fileName === `${KODE}-03-bukti-selesai.jpg`, ok.kind === "ok" ? ok.fileName : "")
+  cek("nama berkas ber-kode", ok.kind === "ok" && ok.fileName === `${KODE}-03-sebelum-dirakit.jpg`, ok.kind === "ok" ? ok.fileName : "")
   const salahSidik = await getBuildPhotoDownload(KODE, 3, flat[0]!.key)
   cek("sidik tidak cocok → 409, foto tidak diambil", salahSidik.kind === "error" && salahSidik.status === 409 && diambil.length === 1)
   const tidakAda = await getBuildPhotoDownload(KODE, 99, flat[0]!.key)
@@ -231,7 +243,7 @@ function bacaDaftarZip(zip: Uint8Array): { names: string[]; datas: Uint8Array[];
   if (hasil.kind === "ok") {
     const zip = await bacaSemua(hasil.stream)
     const isi = bacaDaftarZip(zip)
-    cek("ZIP datar, 4 foto berurutan", isi.names.join(",") === "01-rakitan-jadi.jpg,02-rakitan-jadi.jpg,03-bukti-selesai.jpg,04-judul-baru.jpg", isi.names.join(","))
+    cek("ZIP datar, 4 foto berurutan", isi.names.join(",") === "01-rakitan-jadi.jpg,02-rakitan-jadi.jpg,03-sebelum-dirakit.jpg,04-judul-baru.jpg", isi.names.join(","))
     cek("CRC semua entri cocok", isi.crcOk)
     cek("isi foto utuh", isi.datas.every((d) => d.length === JPEG.length && d.every((b, i) => b === JPEG[i])))
     // Opsional: simpan supaya bisa diuji pembuka ZIP lain (python -m zipfile -t, unzip -t).

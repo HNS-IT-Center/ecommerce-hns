@@ -987,10 +987,38 @@ link** di catatan faktur Accurate: `https://hnsitcenter.id/dokumentasi-rakitan/<
   dengan timeout 8 detik, lewat `lib/api/ticketing-builds.ts`.
 - **Isi halaman:**
   - kode tiket, tahap, toko, teknisi, dan tanggal selesai;
-  - foto dikelompokkan per `group`, dengan urutan dari Ticketing;
+  - foto dikelompokkan per `group`, dengan urutan dari Ticketing (lihat "Kelompok foto"
+    di bawah);
   - foto bisa diklik untuk diperbesar;
   - tahap `building` menampilkan "Sedang dirakit — foto rakitan jadi belum ada", dan
-    foto yang sudah ada tetap tampil.
+    foto yang sudah ada tetap tampil. Foto rakitan jadi (`work_proof`) baru dikirim
+    teknisi saat Mark Done, jadi kalimat itu tetap benar walaupun foto "Sebelum
+    dirakit" sudah ada.
+
+### Kelompok foto (diperbarui 17 Desember 2026)
+
+Mulai 17 Des 2026 Ticketing mengubah **isi** dua kelompok. Endpoint, token, dan bentuk
+JSON tidak berubah. Judul tampil diambil dari `BUILD_PHOTO_GROUP_LABELS` di
+`lib/api/ticketing-builds.ts`, bukan dari `title` kiriman Ticketing. Judul itu juga
+menjadi nama berkas unduhan.
+
+| `group` | Isi | Judul di halaman |
+|---|---|---|
+| `work_proof` | **Foto rakitan yang sudah jadi**, dikirim teknisi saat Mark Done. Foto inilah yang diunggah kasir ke Accurate | Rakitan jadi |
+| `revision` | Revisi rakitan dari sales | Revisi rakitan |
+| `first_build` | **Komponen disusun SEBELUM dirakit** | Sebelum dirakit |
+| `intake` | Saat tiket dibuat | Saat tiket dibuat |
+| `components` | Komponen saat masuk | Komponen saat masuk |
+
+Urutan dari Ticketing: `work_proof` → `revision` → `first_build` → `intake` →
+`components`. Halaman mempertahankan urutan itu, jadi "Rakitan jadi" selalu paling atas.
+
+- **Sebelum 17 Des, artinya terbalik:** `first_build` berisi rakitan jadi dan
+  `work_proof` berisi "bukti selesai". Label lama (`first_build` = "Rakitan jadi")
+  membuat foto sebelum dirakit tampil di bawah judul "Rakitan jadi", dan kasir bisa
+  mengunggah foto yang salah ke Accurate. **Jangan dibalik lagi.**
+- **Konsekuensi yang diterima:** pada tiket lama (dibuat sebelum 17 Des 2026), foto di
+  `first_build` sebenarnya rakitan jadi, tapi kini ikut berjudul "Sebelum dirakit".
 
 ### Akses (keputusan 17 Nov 2026: login, bukan token di URL)
 
@@ -1059,7 +1087,7 @@ foto produk.
 
 | Route | Isi |
 |---|---|
-| `GET /api/dokumentasi-rakitan/<kode>/foto/<nomor>?k=<sidik>` | Satu foto, nama berkas `HNSPC-…-03-bukti-selesai.jpg` |
+| `GET /api/dokumentasi-rakitan/<kode>/foto/<nomor>?k=<sidik>` | Satu foto, nama berkas `HNSPC-…-03-sebelum-dirakit.jpg` |
 | `GET /api/dokumentasi-rakitan/<kode>/zip` | `HNSPC-…-dokumentasi.zip`, isinya datar: `01-rakitan-jadi.jpg`, `02-…` |
 
 Aturannya:
@@ -1093,7 +1121,8 @@ Aturannya:
 ### Uji
 
 - `npx tsx --tsconfig scripts/tsconfig.uji.json scripts/uji-dokumentasi-rakitan.mts`
-  lolos **63/63** (18 Nov 2026), tanpa jaringan; bagian 6 menguji penanda §22. Sejak 18 Nov ikut menguji penomoran,
+  lolos **65/65** (17 Des 2026, setelah label kelompok diperbarui), tanpa jaringan;
+  bagian 6 menguji penanda §22. Sejak 18 Nov ikut menguji penomoran,
   unduh per foto (termasuk sidik salah → 409), dan ZIP: CRC, isi utuh, dan catatan
   foto gagal.
 - `--simpan-zip=<berkas>` menyimpan ZIP hasil uji. ZIP itu lolos `python -m zipfile -t`,
@@ -1119,6 +1148,10 @@ berarti barangnya sudah terjual dan dirakit. Penanda ini **hanya tampilan**.
 - **Tidak disimpan** di database ecommerce. Penanda dibaca dari Ticketing setiap kali
   halaman dibuka, jadi tiket yang dibatalkan di Ticketing langsung menghilangkan
   penandanya.
+- **Sejak 17 Des 2026, tiket Upgrade Rakitan PC dengan 2 barang atau lebih** juga memakai
+  kode quotation. Tiket itu ikut muncul di Dokumentasi Rakitan (§21) dan ikut mendapat
+  penanda ini. Upgrade 1 barang tidak memakai quotation, jadi tidak muncul. Ecommerce
+  tidak perlu berubah apa pun untuk ini.
 
 ### Sumber
 

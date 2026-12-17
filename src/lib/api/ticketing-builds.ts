@@ -22,11 +22,19 @@ import { QUOTE_CODE_PATTERN } from "@/app/verify/format"
 
 const TIMEOUT_MS = 8_000
 
-/** Urutan & label kelompok foto. Urutan dari Ticketing sudah benar; peta ini hanya untuk judul. */
+/**
+ * Judul kelompok foto. Urutan tampil tetap dari Ticketing; peta ini hanya untuk judul,
+ * dan judul ini juga menjadi nama berkas unduhan (`01-rakitan-jadi.jpg`).
+ *
+ * Sejak 17 Des 2026 Ticketing mengubah ISI dua kelompok (docs/17 §21):
+ * `work_proof` = foto rakitan yang sudah jadi (dikirim teknisi saat Mark Done,
+ * dipakai kasir untuk Accurate), `first_build` = komponen disusun SEBELUM dirakit.
+ * Jangan dibalik lagi: label yang tertukar membuat kasir mengunggah foto yang salah.
+ */
 export const BUILD_PHOTO_GROUP_LABELS: Record<string, string> = {
-  first_build: "Rakitan jadi",
+  work_proof: "Rakitan jadi",
   revision: "Revisi rakitan",
-  work_proof: "Bukti selesai",
+  first_build: "Sebelum dirakit",
   intake: "Saat tiket dibuat",
   components: "Komponen saat masuk",
 }
