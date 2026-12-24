@@ -25,14 +25,33 @@ import { useEffect, useRef } from "react"
  * menuliskannya ke bilah alamat akan membuat tautan yang dibagikan mengarah ke
  * keadaan UI, bukan ke halaman.
  */
-export function useBackToClose(isOpen: boolean, onClose: () => void) {
+export function useBackToClose(
+  isOpen: boolean,
+  onClose: () => void,
+  options: {
+    /**
+     * Dipanggil saat lapisan ditutup tanpa tombol Back. `true` = biarkan
+     * entri boneka terkubur, jangan `history.back()`.
+     *
+     * Untuk lapisan yang memulai navigasi dari dalam dirinya lalu boleh
+     * ditutup SEBELUM navigasi itu selesai — sheet filter katalog. Selama
+     * navigasinya masih berjalan alamat belum berubah, jadi pemeriksaan
+     * `openedAt` di bawah mengira tidak ada perpindahan, dan `history.back()`
+     * yang menyusul MEMBATALKAN navigasi tersebut: filter yang baru dicentang
+     * hilang begitu sheet ditutup.
+     */
+    keepEntryOnClose?: () => boolean
+  } = {},
+) {
   // Disimpan di ref supaya efek di bawah tidak perlu ikut berubah tiap render
   // saat pemanggil mengoper fungsi baru — efeknya hanya boleh bereaksi pada
   // perubahan `isOpen`, bukan pada identitas fungsinya.
   const onCloseRef = useRef(onClose)
+  const keepEntryOnCloseRef = useRef(options.keepEntryOnClose)
   useEffect(() => {
     onCloseRef.current = onClose
-  }, [onClose])
+    keepEntryOnCloseRef.current = options.keepEntryOnClose
+  }, [onClose, options.keepEntryOnClose])
 
   /** Menandai bahwa entri boneka milik kita masih ada di tumpukan riwayat. */
   const pushedRef = useRef(false)
@@ -70,6 +89,10 @@ export function useBackToClose(isOpen: boolean, onClose: () => void) {
       // saja ia tinggalkan. Entri boneka dibiarkan terkubur — satu entri
       // berlebih jauh lebih murah daripada navigasi yang dibatalkan sendiri.
       if (window.location.href !== openedAt) return
+
+      // Navigasi dari dalam lapisan MASIH BERJALAN — alasan yang sama dengan
+      // di atas, hanya alamatnya belum sempat berganti. Lihat `keepEntryOnClose`.
+      if (keepEntryOnCloseRef.current?.()) return
 
       window.history.back()
     }

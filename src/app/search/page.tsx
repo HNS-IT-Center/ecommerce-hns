@@ -15,6 +15,7 @@ import { mapWooProductToUI } from "@/lib/api/woocommerce/mapper"
 import { getStockDisplayMode } from "@/lib/api/stock-display"
 import { resolveCategoryFilterIds } from "@/lib/utils/category-tree"
 import { ShopFilterBubble } from "@/features/shop/components/shop-filter-bubble"
+import { ShopNavigationProvider, ShopResultsPending } from "@/features/shop/components/shop-navigation"
 import { SearchEmptyState } from "@/features/search/components/search-empty-state"
 import { countActiveShopFilters } from "@/lib/utils/shop-filters"
 import { env } from "@/config/env"
@@ -160,81 +161,87 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         ]}
       />
       <main className="min-h-content flex-1 bg-muted/20 py-8 relative">
-        <div className="container mx-auto px-4 md:px-6">
-          <div className="mb-8">
-            <h1 className="text-3xl font-extrabold tracking-tight">
-              {q ? `Hasil Pencarian: "${q}"` : "Pencarian"}
-            </h1>
-            {/* Jumlahnya dicetak juga saat kata kunci kosong: halaman itu
-                sekarang berisi katalog, bukan layar tunggu. */}
-            <div className="mt-2 text-sm text-muted-foreground">
-              {`Menampilkan ${products.length} dari total ${total} produk`}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-8 md:flex-row">
-            {/* Sidebar Desktop */}
-            <div className="hidden w-72 shrink-0 md:block">
-              <div className="pb-8">
-                <ShopSidebar
-                  categories={categories}
-                  brands={brands}
-                  maxPriceLimit={maxPriceLimit}
-                  basePath="/search"
-                  searchParamName={SEARCH_PARAM}
-                />
+        {/* Status "sedang memuat" bersama untuk filter, urutan, kata kunci,
+            grid, dan gelembung mobile — lihat `shop-navigation.tsx`. */}
+        <ShopNavigationProvider>
+          <div className="container mx-auto px-4 md:px-6">
+            <div className="mb-8">
+              <h1 className="text-3xl font-extrabold tracking-tight">
+                {q ? `Hasil Pencarian: "${q}"` : "Pencarian"}
+              </h1>
+              {/* Jumlahnya dicetak juga saat kata kunci kosong: halaman itu
+                  sekarang berisi katalog, bukan layar tunggu. */}
+              <div className="mt-2 text-sm text-muted-foreground">
+                {`Menampilkan ${products.length} dari total ${total} produk`}
               </div>
             </div>
 
-            {/* Product Grid Area */}
-            <div className="flex-1 flex flex-col">
-              {/* Bilah alat: kotak cari + urutan dalam satu kotak putih. Baru
-                  sebaris mulai `xl`; di bawahnya ruang di samping sidebar tidak
-                  cukup untuk keduanya, jadi urutan turun ke baris kedua. */}
-              <div className="mb-6 flex w-full flex-col gap-3 rounded-2xl border border-border bg-card p-3 xl:flex-row xl:items-center">
-                {/* Sama seperti `/shop`: hanya dari `md` ke atas. Di mobile
-                    kotak ini tergulung hilang, dan perannya diambil kotak
-                    "Kata Kunci" di dalam sheet filter yang gelembungnya
-                    `fixed`. Kata kunci yang aktif tetap terlihat di mobile
-                    karena halaman ini sudah memakainya sebagai judul. */}
-                <div className="hidden min-w-0 md:block xl:flex-1">
-                  <LiveSearch basePath="/search" paramName={SEARCH_PARAM} fullWidth inputClassName="h-10 rounded-xl border-field-border bg-field" />
-                </div>
-                <div className="min-w-0 xl:ml-auto">
-                  <ShopSort basePath="/search" />
+            <div className="flex flex-col gap-8 md:flex-row">
+              {/* Sidebar Desktop */}
+              <div className="hidden w-72 shrink-0 md:block">
+                <div className="pb-8">
+                  <ShopSidebar
+                    categories={categories}
+                    brands={brands}
+                    maxPriceLimit={maxPriceLimit}
+                    basePath="/search"
+                    searchParamName={SEARCH_PARAM}
+                  />
                 </div>
               </div>
 
-              {products.length > 0 ? (
-                <>
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 xl:gap-6">
-                    {products.map((product) => (
-                      <ProductCard key={product.id} product={product} />
-                    ))}
+              {/* Product Grid Area */}
+              <div className="flex-1 flex flex-col">
+                {/* Bilah alat: kotak cari + urutan dalam satu kotak putih. Baru
+                    sebaris mulai `xl`; di bawahnya ruang di samping sidebar tidak
+                    cukup untuk keduanya, jadi urutan turun ke baris kedua. */}
+                <div className="mb-6 flex w-full flex-col gap-3 rounded-2xl border border-border bg-card p-3 xl:flex-row xl:items-center">
+                  {/* Sama seperti `/shop`: hanya dari `md` ke atas. Di mobile
+                      kotak ini tergulung hilang, dan perannya diambil kotak
+                      "Kata Kunci" di dalam sheet filter yang gelembungnya
+                      `fixed`. Kata kunci yang aktif tetap terlihat di mobile
+                      karena halaman ini sudah memakainya sebagai judul. */}
+                  <div className="hidden min-w-0 md:block xl:flex-1">
+                    <LiveSearch basePath="/search" paramName={SEARCH_PARAM} fullWidth inputClassName="h-10 rounded-xl border-field-border bg-field" />
                   </div>
-                  <ShopPagination currentPage={page} totalPages={totalPages} basePath={basePath} />
-                </>
-              ) : (
-                <SearchEmptyState
-                  query={q}
-                  filters={{ category: categoryIds, brand, onSale, minPrice, maxPrice }}
-                  hasActiveFilters={activeFilterCount > 0}
-                  whatsappNumber={env.NEXT_PUBLIC_WHATSAPP_CS_NUMBER}
-                />
-              )}
+                  <div className="min-w-0 xl:ml-auto">
+                    <ShopSort basePath="/search" />
+                  </div>
+                </div>
+
+                <ShopResultsPending>
+                  {products.length > 0 ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 xl:gap-6">
+                        {products.map((product) => (
+                          <ProductCard key={product.id} product={product} />
+                        ))}
+                      </div>
+                      <ShopPagination currentPage={page} totalPages={totalPages} basePath={basePath} />
+                    </>
+                  ) : (
+                    <SearchEmptyState
+                      query={q}
+                      filters={{ category: categoryIds, brand, onSale, minPrice, maxPrice }}
+                      hasActiveFilters={activeFilterCount > 0}
+                      whatsappNumber={env.NEXT_PUBLIC_WHATSAPP_CS_NUMBER}
+                    />
+                  )}
+                </ShopResultsPending>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Mobile Filter Bubble Overlay */}
-        <ShopFilterBubble
-          categories={categories}
-          brands={brands}
-          maxPriceLimit={maxPriceLimit}
-          basePath="/search"
-          searchParamName={SEARCH_PARAM}
-          activeFilterCount={activeFilterCount}
-        />
+          {/* Mobile Filter Bubble Overlay */}
+          <ShopFilterBubble
+            categories={categories}
+            brands={brands}
+            maxPriceLimit={maxPriceLimit}
+            basePath="/search"
+            searchParamName={SEARCH_PARAM}
+            activeFilterCount={activeFilterCount}
+          />
+        </ShopNavigationProvider>
       </main>
       <Footer />
     </div>

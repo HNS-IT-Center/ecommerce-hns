@@ -1,14 +1,16 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useState, useEffect, useOptimistic } from "react"
+import { useSearchParams } from "next/navigation"
 import { ProductCategory } from "@/types/woocommerce"
-import { ChevronDown, ChevronRight, Search } from "lucide-react"
+import { ChevronDown, ChevronRight, Loader2, Search } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { SheetClose } from "@/components/ui/sheet"
 import type { Brand } from "@/lib/api/woocommerce/brands"
 import { toggleCategorySlug } from "@/lib/utils/category-tree"
 import { LiveSearch } from "./live-search"
+import { useShopNavigation } from "./shop-navigation"
 
 interface ShopSidebarProps {
   categories: ProductCategory[]
@@ -40,12 +42,48 @@ export function ShopSidebar({
   basePath = "/shop",
   searchParamName = "search",
 }: ShopSidebarProps) {
-  const router = useRouter()
   const searchParams = useSearchParams()
+  const { isPending, navigate } = useShopNavigation()
 
-  const currentCategories = searchParams.getAll("category")
-  const currentBrands = searchParams.getAll("brand")
-  const isOnSale = searchParams.get("onSale") === "true"
+  /**
+   * Query yang SEDANG DIMINTA, bukan yang sudah tiba dari server.
+   *
+   * Centang dibaca dari sini supaya langsung berubah saat ditekan. Dulu ia
+   * dibaca dari URL, sehingga centangnya baru muncul setelah halaman selesai
+   * dimuat ulang — sedetik atau lebih tanpa perubahan apa pun di layar, dan
+   * di ponsel terasa seperti tombolnya tidak bisa ditekan. Handler di bawah
+   * juga membangun query berikutnya dari sini, jadi dua centang beruntun yang
+   * cepat tidak saling menimpa.
+   *
+   * Nilai optimis ini kembali mengikuti URL begitu transisinya selesai.
+   */
+  const [optimisticQuery, setOptimisticQuery] = useOptimistic(searchParams.toString())
+  const optimisticParams = new URLSearchParams(optimisticQuery)
+
+  const currentCategories = optimisticParams.getAll("category")
+  const currentBrands = optimisticParams.getAll("brand")
+  const isOnSale = optimisticParams.get("onSale") === "true"
+
+  /**
+   * Akhiran id elemen untuk salinan di sheet mobile.
+   *
+   * Halaman katalog merender sidebar ini DUA kali — sekali di sidebar desktop
+   * (hanya disembunyikan CSS di ponsel, tetap ada di DOM) dan sekali di sheet
+   * filter mobile. Dengan id yang sama, `<label htmlFor="cat-113">` di sheet
+   * menunjuk ke checkbox DESKTOP yang tersembunyi, karena id pertama yang
+   * menang: menekan nama kategori di ponsel mencentang salinan yang tidak
+   * terlihat, dan centang di sheet baru muncul setelah halaman selesai dimuat.
+   *
+   * Akhiran, bukan awalan, supaya selector baseline `input[id^="cat-"]` di
+   * catatan bawah tetap berlaku.
+   */
+  const idSuffix = isMobile ? "-m" : ""
+
+  /** Ganti query: centang langsung berubah, halaman dimuat di belakangnya. */
+  const pushParams = (params: URLSearchParams) => {
+    const query = params.toString()
+    navigate(query ? `${basePath}?${query}` : basePath, () => setOptimisticQuery(query))
+  }
 
   const [categorySearch, setCategorySearch] = useState("")
   const [brandSearch, setBrandSearch] = useState("")
@@ -113,10 +151,13 @@ export function ShopSidebar({
    */
 
   // Auto-expand the parent of the currently selected child categories.
-  const currentCategoriesStr = currentCategories.join(",")
+  // Sengaja membaca URL, bukan `currentCategories` yang optimis — efek ini
+  // dijaga baseline di atas dan tidak ikut diubah.
+  const urlCategories = searchParams.getAll("category")
+  const currentCategoriesStr = urlCategories.join(",")
   useEffect(() => {
     const parentIdsToExpand: Record<number, boolean> = {}
-    currentCategories.forEach(slug => {
+    urlCategories.forEach(slug => {
       const cat = categories.find(c => c.slug === slug)
       if (cat && cat.parent !== 0) {
         parentIdsToExpand[cat.parent] = true
@@ -138,7 +179,7 @@ export function ShopSidebar({
   }, [categories, currentCategoriesStr])
 
   const handleCategoryChange = (slug: string, checked: boolean) => {
-    const params = new URLSearchParams(searchParams.toString())
+    const params = new URLSearchParams(optimisticQuery)
     params.delete("page")
     // Mencentang anak melepas induknya (dan sebaliknya) — tanpa itu induk yang
     // sudah tercentang menelan pilihan anaknya dan hasilnya tidak berubah.
@@ -146,11 +187,11 @@ export function ShopSidebar({
     toggleCategorySlug(currentCategories, slug, checked, categories).forEach(c => {
       params.append("category", c)
     })
-    router.push(`${basePath}?${params.toString()}`, { scroll: false })
+    pushParams(params)
   }
 
   const handleBrandChange = (slug: string, checked: boolean) => {
-    const params = new URLSearchParams(searchParams.toString())
+    const params = new URLSearchParams(optimisticQuery)
     params.delete("page")
     if (checked) {
       if (!currentBrands.includes(slug)) params.append("brand", slug)
@@ -160,19 +201,19 @@ export function ShopSidebar({
         if (b !== slug) params.append("brand", b)
       })
     }
-    router.push(`${basePath}?${params.toString()}`, { scroll: false })
+    pushParams(params)
   }
 
   const handleOnSaleChange = (checked: boolean) => {
-    const params = new URLSearchParams(searchParams.toString())
+    const params = new URLSearchParams(optimisticQuery)
     params.delete("page")
     if (checked) params.set("onSale", "true")
     else params.delete("onSale")
-    router.push(`${basePath}?${params.toString()}`, { scroll: false })
+    pushParams(params)
   }
 
   const handlePriceCommit = () => {
-    const params = new URLSearchParams(searchParams.toString())
+    const params = new URLSearchParams(optimisticQuery)
     params.delete("page")
     if (localPriceRange[0] > 0) params.set("minPrice", localPriceRange[0].toString())
     else params.delete("minPrice")
@@ -180,7 +221,7 @@ export function ShopSidebar({
     if (localPriceRange[1] < maxPriceLimit) params.set("maxPrice", localPriceRange[1].toString())
     else params.delete("maxPrice")
 
-    router.push(`${basePath}?${params.toString()}`, { scroll: false })
+    pushParams(params)
   }
 
   // Reset local state if external URL changes
@@ -197,11 +238,10 @@ export function ShopSidebar({
   const clearFilters = () => {
     // Kata kunci pencarian bukan filter — ia konteks halaman yang sedang
     // dilihat pembeli. Membuangnya di sini akan mengosongkan hasil `/search`.
-    const keyword = searchParams.get(searchParamName)
+    const keyword = optimisticParams.get(searchParamName)
     const params = new URLSearchParams()
     if (keyword) params.set(searchParamName, keyword)
-    const queryString = params.toString()
-    router.push(queryString ? `${basePath}?${queryString}` : basePath, { scroll: false })
+    pushParams(params)
   }
 
   const toggleExpand = (id: number) => {
@@ -244,7 +284,10 @@ export function ShopSidebar({
     <div className={isMobile ? "flex flex-col pb-10" : "flex flex-col rounded-2xl border border-border bg-card"}>
       {isMobile ? (
         <div className="flex items-center justify-between mb-4 border-b border-border pb-4">
-          <h2 className="text-xl font-bold">Filters</h2>
+          <h2 className="flex items-center gap-2 text-xl font-bold">
+            Filters
+            {isPending && <Loader2 className="h-4 w-4 animate-spin text-brand-green" aria-label="Memuat hasil" />}
+          </h2>
           <button
             onClick={clearFilters}
             className="text-sm font-semibold text-sale-red hover:underline transition-all"
@@ -254,7 +297,10 @@ export function ShopSidebar({
         </div>
       ) : (
         <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-          <h2 className="text-[15px] font-extrabold">Filter</h2>
+          <h2 className="flex items-center gap-2 text-[15px] font-extrabold">
+            Filter
+            {isPending && <Loader2 className="h-4 w-4 animate-spin text-brand-green" aria-label="Memuat hasil" />}
+          </h2>
           <button
             onClick={clearFilters}
             className="text-sm font-semibold text-sale-red hover:underline transition-all"
@@ -333,12 +379,12 @@ export function ShopSidebar({
                       <div className="flex items-center justify-between py-1.5 group">
                         <div className="flex items-center space-x-2">
                           <Checkbox 
-                            id={`cat-${cat.id}`} 
+                            id={`cat-${cat.id}${idSuffix}`} 
                             checked={currentCategories.includes(cat.slug)}
                             onCheckedChange={(checked) => handleCategoryChange(cat.slug, !!checked)}
                           />
                           <label 
-                            htmlFor={`cat-${cat.id}`}
+                            htmlFor={`cat-${cat.id}${idSuffix}`}
                             className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer text-foreground/90 hover:text-brand-green transition-colors"
                           >
                             {cat.name}
@@ -360,12 +406,12 @@ export function ShopSidebar({
                           {children.filter(child => !categorySearch || child.name.toLowerCase().includes(categorySearch.toLowerCase())).map(child => (
                             <div key={child.id} className="flex items-center space-x-2 py-1">
                               <Checkbox 
-                                id={`cat-${child.id}`} 
+                                id={`cat-${child.id}${idSuffix}`} 
                                 checked={currentCategories.includes(child.slug)}
                                 onCheckedChange={(checked) => handleCategoryChange(child.slug, !!checked)}
                               />
                               <label 
-                                htmlFor={`cat-${child.id}`}
+                                htmlFor={`cat-${child.id}${idSuffix}`}
                                 className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer text-muted-foreground hover:text-brand-green transition-colors"
                               >
                                 {child.name}
@@ -409,12 +455,12 @@ export function ShopSidebar({
                   {filteredBrands.map(brand => (
                     <div key={brand.id} className="flex items-center space-x-2">
                       <Checkbox 
-                        id={`brand-${brand.id}`} 
+                        id={`brand-${brand.id}${idSuffix}`} 
                         checked={currentBrands.includes(brand.slug)}
                         onCheckedChange={(checked) => handleBrandChange(brand.slug, !!checked)}
                       />
                       <label 
-                        htmlFor={`brand-${brand.id}`}
+                        htmlFor={`brand-${brand.id}${idSuffix}`}
                         className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer text-foreground/90 hover:text-brand-green transition-colors"
                       >
                         {brand.name}
@@ -488,12 +534,12 @@ export function ShopSidebar({
             <div className="pt-2 animate-in fade-in slide-in-from-top-1">
               <div className="flex items-center space-x-2 group">
                 <Checkbox 
-                  id="onSale" 
+                  id={`onSale${idSuffix}`} 
                   checked={isOnSale}
                   onCheckedChange={(checked) => handleOnSaleChange(!!checked)}
                 />
                 <label 
-                  htmlFor="onSale"
+                  htmlFor={`onSale${idSuffix}`}
                   className="text-sm font-bold text-sale-red group-hover:text-red-600 leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
                 >
                   Hanya Tampilkan Promo
@@ -504,14 +550,29 @@ export function ShopSidebar({
         </div>
       </div>
       
+      {/* Filter sudah berlaku saat dicentang — tombol ini hanya menutup sheet
+          supaya pembeli melihat hasilnya.
+
+          `SheetClose`, bukan Escape palsu ke `document` seperti dulu — itu
+          menutup lapisan apa pun yang kebetulan mendengarkan Escape, bukan
+          sheet ini secara khusus.
+
+          Tetap bisa ditekan saat hasil masih dimuat: sheet tertutup, navigasinya
+          jalan terus (lihat `keepHistoryEntryOnClose` di `ShopFilterBubble`),
+          dan grid menampilkan "Memuat produk…" (`ShopResultsPending`). */}
       {isMobile && (
         <div className="mt-2">
-            <button 
-              onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))}
-              className="w-full bg-brand-green text-white font-bold py-3 rounded-lg hover:bg-brand-green/90 transition-colors shadow-md"
-            >
-              Terapkan Filter
-            </button>
+          <SheetClose
+            render={
+              <button
+                type="button"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-green py-3 font-bold text-white shadow-md transition-colors hover:bg-brand-green/90"
+              />
+            }
+          >
+            {isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {isPending ? "Memuat hasil…" : "Terapkan Filter"}
+          </SheetClose>
         </div>
       )}
     </div>

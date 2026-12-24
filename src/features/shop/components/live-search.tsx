@@ -1,10 +1,11 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { Input } from "@/components/ui/input"
 import { Search, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useShopNavigation } from "./shop-navigation"
 
 interface LiveSearchProps {
   /** Route tujuan saat kata kunci berubah. Default `/shop`. */
@@ -30,8 +31,10 @@ export function LiveSearch({
   fullWidth = false,
   inputClassName,
 }: LiveSearchProps = {}) {
-  const router = useRouter()
   const searchParams = useSearchParams()
+  // Lewat transisi bersama katalog, supaya grid menampilkan "Memuat produk…"
+  // selama hasil pencarian baru dimuat.
+  const { navigate } = useShopNavigation()
   const initialSearch = searchParams.get(paramName) || ""
   const [searchTerm, setSearchTerm] = useState(initialSearch)
   const isMounted = useRef(false)
@@ -50,7 +53,7 @@ export function LiveSearch({
         params.delete(paramName)
       }
       params.delete("page")
-      router.push(`${basePath}?${params.toString()}`, { scroll: false })
+      navigate(`${basePath}?${params.toString()}`)
     }, 500)
 
     return () => clearTimeout(timer)

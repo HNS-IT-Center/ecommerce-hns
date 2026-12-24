@@ -17,8 +17,12 @@ function Sheet({
   open,
   onOpenChange,
   actionsRef,
+  keepHistoryEntryOnClose,
   ...props
-}: SheetPrimitive.Root.Props) {
+}: SheetPrimitive.Root.Props & {
+  /** Diteruskan ke `useBackToClose` sebagai `keepEntryOnClose` — lihat di sana. */
+  keepHistoryEntryOnClose?: () => boolean
+}) {
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
   const isOpen = open !== undefined ? open : uncontrolledOpen
 
@@ -35,7 +39,7 @@ function Sheet({
     internalActionsRef.current?.close()
   }, [])
 
-  useBackToClose(isOpen, closeFromBackButton)
+  useBackToClose(isOpen, closeFromBackButton, { keepEntryOnClose: keepHistoryEntryOnClose })
 
   /** Lihat catatan yang sama di `dialog.tsx`. */
   const setActionsRef = React.useCallback(

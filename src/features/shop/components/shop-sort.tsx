@@ -1,8 +1,10 @@
 "use client"
 
-import { useRouter, useSearchParams } from "next/navigation"
+import { useOptimistic } from "react"
+import { useSearchParams } from "next/navigation"
 import { ArrowDownAZ, ArrowDownZA, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useShopNavigation } from "./shop-navigation"
 
 interface ShopSortProps {
   /** Route tujuan saat urutan berubah. Default `/shop`. */
@@ -37,13 +39,20 @@ const buttonIdle =
 const buttonActive = "border-brand-green bg-brand-green text-white hover:bg-brand-green/90"
 
 export function ShopSort({ basePath = "/shop" }: ShopSortProps = {}) {
-  const router = useRouter()
   const searchParams = useSearchParams()
+  const { navigate } = useShopNavigation()
 
   const currentOrderBy = searchParams.get("orderby")
   const currentOrder = searchParams.get("order") || "desc"
-  /** `null` = urutan bawaan (tanpa `orderby` di URL). */
-  const value = currentOrderBy ? `${currentOrderBy}-${currentOrder}` : null
+  /**
+   * `null` = urutan bawaan (tanpa `orderby` di URL).
+   *
+   * Optimis: tombol yang ditekan langsung tampil aktif, tidak menunggu halaman
+   * selesai dimuat ulang — lihat `ShopSidebar` untuk alasan yang sama.
+   */
+  const [value, setOptimisticValue] = useOptimistic<string | null>(
+    currentOrderBy ? `${currentOrderBy}-${currentOrder}` : null,
+  )
 
   /** `null` mengembalikan ke urutan bawaan — dulu pilihan "Default" di dropdown. */
   const applySort = (val: string | null) => {
@@ -60,7 +69,7 @@ export function ShopSort({ basePath = "/shop" }: ShopSortProps = {}) {
     }
 
     const query = params.toString()
-    router.push(query ? `${basePath}?${query}` : basePath, { scroll: false })
+    navigate(query ? `${basePath}?${query}` : basePath, () => setOptimisticValue(val))
   }
 
   const titleActive = value === "title-asc" || value === "title-desc"

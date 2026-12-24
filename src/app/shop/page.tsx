@@ -23,6 +23,7 @@ const ALLOWED_ORDERBY = [
 ] as const satisfies readonly NonNullable<GetProductsParams["orderby"]>[]
 import { ProductCard } from "@/components/ui/product-card"
 import { ShopFilterBubble } from "@/features/shop/components/shop-filter-bubble"
+import { ShopNavigationProvider, ShopResultsPending } from "@/features/shop/components/shop-navigation"
 import { countActiveShopFilters } from "@/lib/utils/shop-filters"
 import { X } from "lucide-react"
 import Link from "next/link"
@@ -149,88 +150,94 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
     <div className="flex min-h-dvh flex-col bg-page">
       <Header />
       <main className="min-h-content flex-1 bg-muted/20 py-8 relative">
-        <div className="container mx-auto px-4 md:px-6">
-          <div className="mb-8">
-            <h1 className="text-3xl font-extrabold tracking-tight">Katalog Produk</h1>
-            <div className="mt-2 text-sm text-muted-foreground">
-              Menampilkan {products.length} dari total {total} produk
-            </div>
-            {search && (
-              <div className="mt-3 md:hidden">
-                <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-3 pr-1 text-sm">
-                  <span className="truncate text-muted-foreground">
-                    Kata kunci: <span className="font-semibold text-foreground">{search}</span>
+        {/* Status "sedang memuat" bersama untuk filter, urutan, kata kunci,
+            grid, dan gelembung mobile — lihat `shop-navigation.tsx`. */}
+        <ShopNavigationProvider>
+          <div className="container mx-auto px-4 md:px-6">
+            <div className="mb-8">
+              <h1 className="text-3xl font-extrabold tracking-tight">Katalog Produk</h1>
+              <div className="mt-2 text-sm text-muted-foreground">
+                Menampilkan {products.length} dari total {total} produk
+              </div>
+              {search && (
+                <div className="mt-3 md:hidden">
+                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-3 pr-1 text-sm">
+                    <span className="truncate text-muted-foreground">
+                      Kata kunci: <span className="font-semibold text-foreground">{search}</span>
+                    </span>
+                    <Link
+                      href={clearSearchHref}
+                      scroll={false}
+                      aria-label="Buang kata kunci pencarian"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Link>
                   </span>
-                  <Link
-                    href={clearSearchHref}
-                    scroll={false}
-                    aria-label="Buang kata kunci pencarian"
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </Link>
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-8 md:flex-row">
-            {/* Sidebar Desktop */}
-            <div className="hidden w-72 shrink-0 md:block">
-              <div className="pb-8">
-                <ShopSidebar categories={categories} brands={brands} maxPriceLimit={maxPriceLimit} />
-              </div>
-            </div>
-
-            {/* Product Grid Area */}
-            <div className="flex-1 flex flex-col">
-              {/* Bilah alat: kotak cari + urutan dalam satu kotak putih. Baru
-                  sebaris mulai `xl`; di bawahnya ruang di samping sidebar tidak
-                  cukup untuk keduanya, jadi urutan turun ke baris kedua. */}
-              <div className="mb-6 flex w-full flex-col gap-3 rounded-2xl border border-border bg-card p-3 xl:flex-row xl:items-center">
-                {/* Kotak pencarian di atas grid hanya dari `md` ke atas.
-
-                    Di mobile ia tergulung hilang begitu pembeli menelusuri
-                    produk, jadi menyaring hasil menuntut menggulung jauh ke
-                    atas dulu — sementara kotak pencarian di header (yang
-                    `fixed`, selalu terjangkau) justru melempar pembeli ke
-                    `/search` dan membuang seluruh filternya. Di mobile
-                    perannya diambil alih kotak "Kata Kunci" di dalam sheet
-                    filter, yang gelembungnya juga `fixed`. */}
-                <div className="hidden min-w-0 md:block xl:flex-1">
-                  <LiveSearch fullWidth inputClassName="h-10 rounded-xl border-field-border bg-field" />
-                </div>
-                <div className="min-w-0 xl:ml-auto">
-                  <ShopSort />
-                </div>
-              </div>
-
-              {products.length > 0 ? (
-                <>
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 xl:gap-6">
-                    {products.map((product) => (
-                      <ProductCard key={product.id} product={product} />
-                    ))}
-                  </div>
-                  <ShopPagination currentPage={page} totalPages={totalPages} basePath={basePath} />
-                </>
-              ) : (
-                <div className="flex h-64 flex-col items-center justify-center rounded-xl border bg-card border-dashed p-8 text-center mt-4">
-                  <p className="text-lg font-medium text-muted-foreground">Tidak ada produk yang ditemukan.</p>
-                  <p className="mt-2 text-sm text-muted-foreground">Coba ubah filter atau kata kunci pencarian Anda.</p>
                 </div>
               )}
             </div>
-          </div>
-        </div>
 
-        {/* Mobile Filter Bubble Overlay */}
-        <ShopFilterBubble
-          categories={categories}
-          brands={brands}
-          maxPriceLimit={maxPriceLimit}
-          activeFilterCount={activeFilterCount}
-        />
+            <div className="flex flex-col gap-8 md:flex-row">
+              {/* Sidebar Desktop */}
+              <div className="hidden w-72 shrink-0 md:block">
+                <div className="pb-8">
+                  <ShopSidebar categories={categories} brands={brands} maxPriceLimit={maxPriceLimit} />
+                </div>
+              </div>
+
+              {/* Product Grid Area */}
+              <div className="flex-1 flex flex-col">
+                {/* Bilah alat: kotak cari + urutan dalam satu kotak putih. Baru
+                    sebaris mulai `xl`; di bawahnya ruang di samping sidebar tidak
+                    cukup untuk keduanya, jadi urutan turun ke baris kedua. */}
+                <div className="mb-6 flex w-full flex-col gap-3 rounded-2xl border border-border bg-card p-3 xl:flex-row xl:items-center">
+                  {/* Kotak pencarian di atas grid hanya dari `md` ke atas.
+
+                      Di mobile ia tergulung hilang begitu pembeli menelusuri
+                      produk, jadi menyaring hasil menuntut menggulung jauh ke
+                      atas dulu — sementara kotak pencarian di header (yang
+                      `fixed`, selalu terjangkau) justru melempar pembeli ke
+                      `/search` dan membuang seluruh filternya. Di mobile
+                      perannya diambil alih kotak "Kata Kunci" di dalam sheet
+                      filter, yang gelembungnya juga `fixed`. */}
+                  <div className="hidden min-w-0 md:block xl:flex-1">
+                    <LiveSearch fullWidth inputClassName="h-10 rounded-xl border-field-border bg-field" />
+                  </div>
+                  <div className="min-w-0 xl:ml-auto">
+                    <ShopSort />
+                  </div>
+                </div>
+
+                <ShopResultsPending>
+                  {products.length > 0 ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 xl:gap-6">
+                        {products.map((product) => (
+                          <ProductCard key={product.id} product={product} />
+                        ))}
+                      </div>
+                      <ShopPagination currentPage={page} totalPages={totalPages} basePath={basePath} />
+                    </>
+                  ) : (
+                    <div className="flex h-64 flex-col items-center justify-center rounded-xl border bg-card border-dashed p-8 text-center mt-4">
+                      <p className="text-lg font-medium text-muted-foreground">Tidak ada produk yang ditemukan.</p>
+                      <p className="mt-2 text-sm text-muted-foreground">Coba ubah filter atau kata kunci pencarian Anda.</p>
+                    </div>
+                  )}
+                </ShopResultsPending>
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile Filter Bubble Overlay */}
+          <ShopFilterBubble
+            categories={categories}
+            brands={brands}
+            maxPriceLimit={maxPriceLimit}
+            activeFilterCount={activeFilterCount}
+          />
+        </ShopNavigationProvider>
       </main>
       <Footer />
     </div>
